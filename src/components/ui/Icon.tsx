@@ -4,13 +4,19 @@ export type IconName =
   | 'chevronLeft'
   | 'chevronRight'
   | 'crosshair'
+  | 'cube'
   | 'database'
+  | 'eye'
+  | 'eyeOff'
+  | 'folder'
   | 'layers'
   | 'menu'
   | 'pause'
   | 'play'
   | 'plus'
   | 'search'
+  | 'sliders'
+  | 'trash'
   | 'upload'
   | 'x'
 
@@ -36,11 +42,32 @@ export function Icon({ name, size = 16 }: IconProps) {
         <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
       </>
     ),
+    cube: (
+      <>
+        <path d="m12 2.5 8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5L12 2.5Z" />
+        <path d="m3.5 7.25 8.5 4.75 8.5-4.75M12 12v9.5" />
+      </>
+    ),
     database: (
       <>
         <ellipse cx="12" cy="5" rx="8" ry="3" />
         <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
       </>
+    ),
+    eye: (
+      <>
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    ),
+    eyeOff: (
+      <>
+        <path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.9M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6" />
+        <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+      </>
+    ),
+    folder: (
+      <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.5h8.8A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-12Z" />
     ),
     layers: (
       <>
@@ -56,6 +83,19 @@ export function Icon({ name, size = 16 }: IconProps) {
       <>
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-4-4" />
+      </>
+    ),
+    sliders: (
+      <>
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </>
+    ),
+    trash: (
+      <>
+        <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+        <path d="M10 11v5M14 11v5" />
       </>
     ),
     upload: (

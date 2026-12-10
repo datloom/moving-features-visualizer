@@ -1816,3 +1816,469 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Scene layers (3D Tiles / CityGML)                                         */
+/* ------------------------------------------------------------------------ */
+.map-tool-button {
+  position: relative;
+}
+.map-tool-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 0.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.scene-layers-panel {
+  position: absolute;
+  top: 14px;
+  right: 150px;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100% - 180px));
+  max-height: calc(100% - 52px);
+  border: 1px solid rgb(126 151 158 / 35%);
+  background: rgb(9 14 17 / 92%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 28%);
+}
+.scene-layers-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.scene-layers-header > div {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.scene-layers-header small {
+  color: var(--muted);
+  font-size: 0.6rem;
+}
+.scene-layer-icon-button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  color: var(--muted-strong);
+  background: transparent;
+  cursor: pointer;
+}
+.scene-layer-icon-button:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+.scene-layer-icon-button.is-on {
+  color: var(--primary);
+}
+.scene-layer-icon-button.is-primary {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.scene-layer-icon-button.is-primary:hover {
+  border-color: var(--focus);
+  background: var(--focus);
+}
+.scene-layer-icon-button.is-danger:hover {
+  color: var(--destructive);
+}
+.scene-layer-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.scene-layer-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.scene-layer-row {
+  padding: 7px 8px 7px 6px;
+  border-left: 2px solid transparent;
+}
+.scene-layer-row + .scene-layer-row {
+  border-top: 1px solid rgb(41 52 58 / 70%);
+}
+.scene-layer-row.is-base {
+  border-left-color: var(--primary);
+  background: rgb(24 61 58 / 28%);
+}
+.scene-layer-row.has-error {
+  border-left-color: var(--destructive);
+}
+.scene-layer-row.is-hidden .scene-layer-copy {
+  opacity: 0.5;
+}
+.scene-layer-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scene-layer-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.scene-layer-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.scene-layer-title strong {
+  overflow: hidden;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-layer-kind {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted-strong);
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.scene-layer-kind.is-primary {
+  border-color: #35635f;
+  color: var(--primary);
+}
+.scene-layer-status {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.6rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-layer-status.is-error {
+  color: var(--destructive);
+}
+.scene-layer-status .loading-spinner,
+.scene-layer-status .icon {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.scene-layer-status .loading-spinner {
+  width: 10px;
+  height: 10px;
+}
+.scene-layer-actions {
+  display: flex;
+  gap: 1px;
+}
+.scene-layer-chip {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.scene-layer-chip.is-on {
+  border-color: #35635f;
+  color: var(--primary);
+  background: rgb(24 61 58 / 45%);
+}
+.scene-layer-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 0 1px 34px;
+  color: var(--muted-strong);
+  font-size: 0.62rem;
+}
+.scene-layer-confirm span {
+  flex: 1;
+}
+.scene-layer-confirm button,
+.scene-layer-offset button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  background: var(--surface-elevated);
+  font-size: 0.6rem;
+  cursor: pointer;
+}
+.scene-layer-confirm button.is-danger {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+.scene-layer-offset button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.scene-layer-settings {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 2px 34px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.scene-layer-setting {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-strong);
+  font-size: 0.62rem;
+}
+.scene-layer-setting input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--primary);
+}
+.scene-layer-setting output {
+  min-width: 30px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.scene-layer-offset {
+  display: flex;
+  grid-column: 2 / 4;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.scene-layer-offset input {
+  width: 78px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  background: var(--background);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+.scene-layer-hint {
+  color: var(--muted);
+  font-size: 0.58rem;
+  line-height: 1.45;
+}
+.scene-layer-hint.is-warning {
+  color: var(--warning);
+}
+.scene-layers-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  text-align: center;
+}
+.scene-layers-empty > .icon {
+  color: var(--primary);
+}
+.scene-layers-empty p {
+  margin: 0;
+  font-size: 0.65rem;
+  line-height: 1.45;
+}
+.scene-layers-empty button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--primary);
+  border-radius: 2px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.scene-pick-info {
+  position: absolute;
+  bottom: 30px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, calc(100% - 80px));
+  max-height: min(340px, calc(100% - 120px));
+  padding: 12px 10px 10px 14px;
+  border: 1px solid rgb(126 151 158 / 35%);
+  background: rgb(9 14 17 / 92%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
+}
+.scene-pick-info header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.scene-pick-info header > div {
+  flex: 1;
+  min-width: 0;
+}
+.scene-pick-info h2 {
+  margin: 7px 0 1px;
+  overflow: hidden;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-pick-info header p {
+  margin: 0;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+}
+.scene-pick-info dl {
+  min-height: 0;
+  margin: 10px 0 0;
+  padding-right: 4px;
+  overflow: auto;
+}
+.scene-pick-info dl > div {
+  display: grid;
+  grid-template-columns: minmax(80px, 42%) 1fr;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid rgb(41 52 58 / 70%);
+}
+.scene-pick-info dt {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.58rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-pick-info dd {
+  margin: 0;
+  font-size: 0.62rem;
+  overflow-wrap: anywhere;
+}
+.scene-pick-empty {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+.scene-layer-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.scene-layer-dialog-body .file-drop-zone,
+.scene-layer-dialog-body .upload-status {
+  margin: 0;
+}
+.scene-layer-dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.scene-layer-url-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.scene-layer-url-form .server-field {
+  flex: 1;
+}
+.scene-layer-url-form .server-primary-button {
+  height: 34px;
+}
+.scene-layer-dialog .server-field select {
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  background: var(--background);
+}
+.scene-layer-advanced {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+}
+.scene-layer-advanced summary {
+  color: var(--muted-strong);
+  font-size: 0.68rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.scene-layer-advanced[open] {
+  display: grid;
+  gap: 10px;
+}
+.scene-layer-advanced small {
+  color: var(--muted);
+  font-size: 0.6rem;
+  line-height: 1.45;
+}
+.scene-layer-large-note {
+  align-items: flex-start;
+}
+.scene-layer-large-note > .icon {
+  color: var(--warning);
+}
+.scene-layer-large-note .scene-layer-dialog-buttons {
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+.scene-layer-large-note .scene-layer-dialog-buttons button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  background: var(--surface);
+  font-size: 0.65rem;
+  cursor: pointer;
+}
+.scene-layer-large-note .scene-layer-dialog-buttons button:last-child {
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.scene-layer-icon-button:focus-visible,
+.scene-layer-chip:focus-visible,
+.scene-layer-confirm button:focus-visible,
+.scene-layer-offset button:focus-visible,
+.scene-layer-offset input:focus-visible,
+.scene-layer-setting input:focus-visible,
+.scene-layers-empty button:focus-visible,
+.scene-layer-dialog .server-field select:focus-visible,
+.scene-layer-advanced summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+@media (max-width: 640px) {
+  .scene-layers-panel {
+    top: auto;
+    right: 14px !important;
+    bottom: 30px;
+    width: calc(100% - 28px);
+    max-height: 60%;
+  }
+  .scene-pick-info {
+    width: calc(100% - 28px);
+  }
+}
