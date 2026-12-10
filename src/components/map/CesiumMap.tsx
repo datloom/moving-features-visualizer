@@ -16,6 +16,7 @@ import {
   movingFeatureToEntities,
   timestampToJulianDate,
 } from '../../visualization/cesium/adapters'
+import { attachSceneLayers } from '../../visualization/scene-layers/SceneLayerController'
 
 const INITIAL_CAMERA = Cartesian3.fromDegrees(0, 20, 20_000_000)
 const OPEN_STREET_MAP_URL = 'https://tile.openstreetmap.org/'
@@ -88,7 +89,11 @@ export function CesiumMap({
     })
     resizeObserver.observe(container)
 
+    // 3D Tiles / CityGML layers, picking and moving-feature display options.
+    const detachSceneLayers = attachSceneLayers(viewer)
+
     return () => {
+      detachSceneLayers()
       removeImageryErrorListener()
       unsubscribe()
       resizeObserver.disconnect()

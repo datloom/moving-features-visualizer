@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   add,
+  attachSceneLayers,
   destroy,
+  detachSceneLayers,
   ImageryLayer,
   imageryErrorListeners,
   morphTo2D,
@@ -21,6 +23,8 @@ const {
   zoomTo,
 } = vi.hoisted(() => {
   const add = vi.fn((entity: unknown) => entity)
+  const detachSceneLayers = vi.fn()
+  const attachSceneLayers = vi.fn(() => detachSceneLayers)
   const destroy = vi.fn()
   const isDestroyed = vi.fn(() => false)
   const imageryErrorListeners: (() => void)[] = []
@@ -67,7 +71,9 @@ const {
 
   return {
     add,
+    attachSceneLayers,
     destroy,
+    detachSceneLayers,
     ImageryLayer,
     imageryErrorListeners,
     morphTo2D,
@@ -90,6 +96,10 @@ vi.mock('cesium', () => ({
   ImageryLayer,
   OpenStreetMapImageryProvider,
   Viewer,
+}))
+
+vi.mock('../../visualization/scene-layers/SceneLayerController', () => ({
+  attachSceneLayers,
 }))
 
 vi.mock('../../visualization/cesium/adapters', () => ({
@@ -184,6 +194,22 @@ describe('CesiumMap', () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('attaches scene layers to the viewer and detaches them before destroying it', () => {
+    const { unmount } = render(<CesiumMap />)
+    const viewer = Viewer.mock.results[0]!.value as unknown
+
+    expect(attachSceneLayers).toHaveBeenCalledTimes(1)
+    expect(attachSceneLayers).toHaveBeenCalledWith(viewer)
+    expect(detachSceneLayers).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(detachSceneLayers).toHaveBeenCalledTimes(1)
+    expect(detachSceneLayers.mock.invocationCallOrder[0]).toBeLessThan(
+      destroy.mock.invocationCallOrder[0]!,
+    )
   })
 
   it('creates one Viewer on mount and destroys it on unmount', () => {
