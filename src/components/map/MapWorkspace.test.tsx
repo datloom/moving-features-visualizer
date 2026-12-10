@@ -19,6 +19,10 @@ vi.mock('../feature/SelectedFeatureInfo', () => ({
   SelectedFeatureInfo: () => null,
 }))
 
+import {
+  initialSceneLayerState,
+  useSceneLayerStore,
+} from '../../store/sceneLayerStore'
 import { MapWorkspace } from './MapWorkspace'
 
 const feature: MovingFeature = {
@@ -134,5 +138,59 @@ describe('MapWorkspace panel visibility controls', () => {
     fireEvent.click(temporalToggle)
     expect(onToggleFeatureExplorer).toHaveBeenCalledTimes(1)
     expect(onToggleTemporalProperties).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('MapWorkspace scene layers', () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    useSceneLayerStore.setState(initialSceneLayerState)
+  })
+
+  const renderWorkspace = () =>
+    render(
+      <MapWorkspace
+        feature={feature}
+        features={[feature]}
+        {...panelVisibilityProps()}
+      />,
+    )
+
+  it('toggles the scene layers panel from the toolbar', () => {
+    renderWorkspace()
+    const button = screen.getByRole('button', { name: 'Scene layers' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
+
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(button).toHaveAttribute('aria-controls', 'scene-layers-panel')
+    expect(screen.getByRole('region', { name: 'Scene layers' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close scene layers' }))
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
+  })
+
+  it('counts visible, non-failed layers in the badge and attribution', () => {
+    const store = useSceneLayerStore.getState()
+    const ready = store.addLayer({ name: 'Towers', kind: '3d-tiles', origin: 'local' })
+    store.setLayerStatus(ready, { state: 'ready' })
+    const hidden = store.addLayer({ name: 'City', kind: 'citygml', origin: 'local' })
+    store.setLayerVisible(hidden, false)
+    const failed = store.addLayer({ name: 'Bad', kind: '3d-tiles', origin: 'url' })
+    store.setLayerStatus(failed, { state: 'error', message: 'nope' })
+
+    renderWorkspace()
+    expect(screen.getByRole('button', { name: 'Scene layers' })).toHaveTextContent('1')
+    expect(screen.getByText('3D map · WGS 84 · 1 scene layer')).toBeInTheDocument()
+  })
+
+  it('hides the scene layers panel in Space-Time mode and restores it', () => {
+    renderWorkspace()
+    fireEvent.click(screen.getByRole('button', { name: 'Scene layers' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Space-Time' }))
+    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
   })
 })

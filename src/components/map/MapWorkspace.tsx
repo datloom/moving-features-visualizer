@@ -1,11 +1,17 @@
-import { useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { MovingFeature } from '../../mfjson/types'
+import { useSceneLayerStore } from '../../store/sceneLayerStore'
 import {
   TIME_AXIS_SCALE_VALUES,
   type TimeAxisScale,
 } from '../../visualization/space-time/transform'
 import { SelectedFeatureInfo } from '../feature/SelectedFeatureInfo'
+import { ScenePickInfo } from '../scene/ScenePickInfo'
+import {
+  SCENE_LAYERS_PANEL_ID,
+  SceneLayersPanel,
+} from '../scene/SceneLayersPanel'
 import { Icon } from '../ui/Icon'
 import { CesiumMap, type MapMode } from './CesiumMap'
 import { SpaceTimeMap } from './SpaceTimeMap'
@@ -35,6 +41,28 @@ export function MapWorkspace({
   const [visualizationMode, setVisualizationMode] =
     useState<VisualizationMode>('map')
   const [timeAxisScale, setTimeAxisScale] = useState<TimeAxisScale>('auto')
+  const [sceneLayersOpen, setSceneLayersOpen] = useState(false)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [toolbarWidth, setToolbarWidth] = useState<number>()
+  const visibleSceneLayerCount = useSceneLayerStore(
+    (state) =>
+      state.layers.filter(
+        (layer) => layer.visible && layer.status.state !== 'error',
+      ).length,
+  )
+
+  // The scene layers panel opens to the left of the toolbar, whose width
+  // depends on its widest control.
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current
+    if (!sceneLayersOpen || !toolbar) return
+    const measure = () => setToolbarWidth(toolbar.offsetWidth || undefined)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(toolbar)
+    return () => observer.disconnect()
+  }, [sceneLayersOpen])
   return (
     <section aria-label="Primary map workspace" className="map-workspace">
       {visualizationMode === 'map' ? (
@@ -48,7 +76,7 @@ export function MapWorkspace({
         <SpaceTimeMap timeAxisScale={timeAxisScale} />
       )}
       <SelectedFeatureInfo feature={feature} ref={selectedFeatureRef} />
-      <div className="map-toolbar">
+      <div className="map-toolbar" ref={toolbarRef}>
         <div
           aria-label="Visualization"
           className="visualization-mode-control"
@@ -112,13 +140,20 @@ export function MapWorkspace({
               <Icon name="crosshair" />
             </button>
             <button
-              aria-label="Trajectory layer is visible"
-              aria-pressed="true"
-              className="map-tool-button is-active"
-              title="Trajectory layer"
+              aria-controls={sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined}
+              aria-expanded={sceneLayersOpen}
+              aria-label="Scene layers"
+              className={`map-tool-button ${sceneLayersOpen ? 'is-active' : ''}`}
+              onClick={() => setSceneLayersOpen((open) => !open)}
+              title="Scene layers (3D Tiles, CityGML)"
               type="button"
             >
               <Icon name="layers" />
+              {visibleSceneLayerCount > 0 ? (
+                <span aria-hidden="true" className="map-tool-badge">
+                  {visibleSceneLayerCount}
+                </span>
+              ) : null}
             </button>
             <div
               aria-label="Map mode"
@@ -162,9 +197,20 @@ export function MapWorkspace({
           </label>
         )}
       </div>
+      {visualizationMode === 'map' && sceneLayersOpen ? (
+        <SceneLayersPanel
+          onClose={() => setSceneLayersOpen(false)}
+          toolbarWidth={toolbarWidth}
+        />
+      ) : null}
+      {visualizationMode === 'map' ? <ScenePickInfo /> : null}
       <div className="map-attribution">
         {visualizationMode === 'map'
-          ? `${mapMode.toUpperCase()} map · WGS 84`
+          ? `${mapMode.toUpperCase()} map · WGS 84${
+            visibleSceneLayerCount > 0
+              ? ` · ${visibleSceneLayerCount} scene ${visibleSceneLayerCount === 1 ? 'layer' : 'layers'}`
+              : ''
+          }`
           : 'Columbus View · time-height axis'}
       </div>
     </section>
