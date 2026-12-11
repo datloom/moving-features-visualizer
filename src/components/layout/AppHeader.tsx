@@ -1,14 +1,13 @@
 import { Icon } from '../ui/Icon'
+import { DatasetSwitcher } from './DatasetSwitcher'
 
 export interface AppHeaderProps {
-  readonly datasetName: string
   readonly explorerOpen: boolean
   readonly onOpenData: () => void
   readonly onToggleExplorer: () => void
 }
 
 export function AppHeader({
-  datasetName,
   explorerOpen,
   onOpenData,
   onToggleExplorer,
@@ -35,17 +34,7 @@ export function AppHeader({
         </div>
       </div>
 
-      <div className="dataset-control">
-        <Icon name="database" />
-        <span id="current-dataset-label">Dataset</span>
-        <output
-          aria-labelledby="current-dataset-label"
-          className="dataset-name"
-          title={datasetName}
-        >
-          {datasetName}
-        </output>
-      </div>
+      <DatasetSwitcher onOpenData={onOpenData} />
 
       <div className="header-actions">
         <div className="header-status">
