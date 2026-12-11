@@ -12,6 +12,7 @@ import type {
   TemporalQueryRangeMode,
 } from '../services/moving-features-api/types'
 import { getDatasetTimeRange } from '../services/datasetTimeRange'
+import { useDatasetLoadStore } from './datasetLoadStore'
 import { useFeatureStore } from './featureStore'
 import { useTimeStore } from './timeStore'
 
@@ -210,6 +211,10 @@ export const useFeatureTemporalPaginationStore =
           mode === 'replace' ? state.queryRevision + 1 : state.queryRevision
         const features = mode === 'replace' ? {} : { ...state.features }
         for (const seed of result.temporalPagination ?? []) {
+          // A later page can repeat a Feature (e.g. the collection changed
+          // between pages). The feature store keeps the first copy, so keep
+          // its cursor and seen keys too instead of rewinding them.
+          if (mode === 'append' && features[seed.featureId]) continue
           features[seed.featureId] = {
             featureId: seed.featureId,
             baseUrl,
@@ -240,6 +245,8 @@ export const useFeatureTemporalPaginationStore =
       })),
     loadMore: async (featureId) => get().requestResources(featureId),
     refresh: async (featureId) => {
+      // A dataset load in progress will replace these features.
+      if (useDatasetLoadStore.getState().pendingLoad) return
       const initial = get().features[featureId]
       if (
         !initial ||
@@ -345,6 +352,8 @@ export const useFeatureTemporalPaginationStore =
       })
     },
     requestResources: async (featureId, suppliedInitial, suppliedResources) => {
+      // A dataset load in progress will replace these features.
+      if (useDatasetLoadStore.getState().pendingLoad) return
       const initial = suppliedInitial ?? get().features[featureId]
       if (!initial) return
       const kinds = ['geometry', 'properties'] as const

@@ -1,3 +1,4 @@
+import { useDatasetLoadStore } from '../../store/datasetLoadStore'
 import { useFeatureTemporalPaginationStore } from '../../store/featureTemporalPaginationStore'
 
 const progress = (
@@ -28,6 +29,9 @@ export function FeatureTemporalDataStatus({
 }) {
   const state = useFeatureTemporalPaginationStore(
     (store) => store.features[featureId],
+  )
+  const datasetLoading = useDatasetLoadStore(
+    (store) => store.pendingLoad !== undefined,
   )
   if (!state) return null
 
@@ -65,7 +69,7 @@ export function FeatureTemporalDataStatus({
         </span>
       ) : null}
       <button
-        disabled={loading}
+        disabled={loading || datasetLoading}
         onClick={() => {
           const store = useFeatureTemporalPaginationStore.getState()
           void (hasMore ? store.loadMore(featureId) : store.refresh(featureId))

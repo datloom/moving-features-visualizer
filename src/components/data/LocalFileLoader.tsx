@@ -238,7 +238,7 @@ export function LocalFileLoader({
               </strong>
               <span>or choose a local file</span>
               <button
-                disabled={state.status === 'loading'}
+                disabled={workspaceBusy}
                 onClick={() => inputRef.current?.click()}
                 type="button"
               >
