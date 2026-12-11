@@ -10,6 +10,10 @@ import {
   type MovingFeatureCollection,
 } from '../../services/moving-features-api/types'
 import { loadMovingFeatures } from '../../services/loadMovingFeatures'
+import {
+  captureWorkspaceSnapshot,
+  useDatasetStore,
+} from '../../store/datasetStore'
 import { useServerCollectionStore } from '../../store/serverCollectionStore'
 import { Icon } from '../ui/Icon'
 
@@ -86,6 +90,8 @@ export function ServerDataSourcePanel({
       limit: parsedLimit,
       offset: 0,
     })
+    // Park the current dataset before a successful load replaces it.
+    const previous = captureWorkspaceSnapshot()
     const result = await loadMovingFeatures(source)
     if (!result.success) {
       setState({ status: 'error', message: result.error.message, collections })
@@ -106,7 +112,16 @@ export function ServerDataSourcePanel({
         },
         summary,
       )
+    } else {
+      // Do not carry the previous dataset's server session over.
+      useServerCollectionStore.getState().clearSession()
     }
+    useDatasetStore
+      .getState()
+      .addLoadedDataset(
+        { name: selected?.title ?? selectedId, source: 'server' },
+        previous,
+      )
     setState({
       status: 'success',
       count: result.features.length,

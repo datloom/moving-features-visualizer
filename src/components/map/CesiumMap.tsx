@@ -9,6 +9,7 @@ import {
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 
 import type { MovingFeature } from '../../mfjson/types'
+import { useFeatureStore } from '../../store/featureStore'
 import { useTimeStore } from '../../store/timeStore'
 import {
   getFeatureTimeRange,
@@ -22,6 +23,7 @@ const INITIAL_CAMERA = Cartesian3.fromDegrees(0, 20, 20_000_000)
 const OPEN_STREET_MAP_URL = 'https://tile.openstreetmap.org/'
 const EMPTY_FEATURES: readonly MovingFeature[] = []
 const SCENE_MORPH_DURATION_SECONDS = 0.5
+const FOCUS_FLIGHT_DURATION_SECONDS = 1.2
 
 export type MapMode = '2d' | '3d'
 
@@ -44,6 +46,7 @@ export function CesiumMap({
   const renderedSelectionRef = useRef<Map<string, boolean>>(new Map())
   const renderedFeatureIdsRef = useRef('')
   const previousMapModeRef = useRef(mapMode)
+  const handledFocusRevisionRef = useRef(focusRevision)
   const [imageryFailed, setImageryFailed] = useState(false)
 
   useEffect(() => {
@@ -105,6 +108,8 @@ export function CesiumMap({
   }, [])
 
   const queryActive = useTimeStore((state) => state.queryActive)
+  const datasetGeneration = useFeatureStore((state) => state.datasetGeneration)
+  const renderedGenerationRef = useRef(datasetGeneration)
   const windowStart = useTimeStore((state) => state.startTime)
   const windowEnd = useTimeStore((state) => state.endTime)
 
@@ -114,6 +119,18 @@ export function CesiumMap({
     const window = queryActive
       ? { start: windowStart, end: windowEnd }
       : undefined
+
+    // A new dataset may reuse Feature IDs with different data: start over
+    // instead of keeping entities cached by ID, and zoom to the new data.
+    if (renderedGenerationRef.current !== datasetGeneration) {
+      renderedGenerationRef.current = datasetGeneration
+      for (const entity of featureEntitiesRef.current.values()) {
+        viewer.entities.remove(entity)
+      }
+      featureEntitiesRef.current.clear()
+      renderedSelectionRef.current = new Map()
+      renderedFeatureIdsRef.current = ''
+    }
 
     const seenFeatureIds = new Set<string>()
     const uniqueFeatures = features.filter((feature) => {
@@ -168,7 +185,14 @@ export function CesiumMap({
       useTimeStore.getState().setRange(startTime, endTime)
       if (featureSetChanged) void viewer.zoomTo(entities)
     }
-  }, [features, selectedFeatureId, queryActive, windowStart, windowEnd])
+  }, [
+    datasetGeneration,
+    features,
+    selectedFeatureId,
+    queryActive,
+    windowStart,
+    windowEnd,
+  ])
 
   useEffect(() => {
     if (previousMapModeRef.current === mapMode) return
@@ -184,7 +208,12 @@ export function CesiumMap({
   }, [mapMode])
 
   useEffect(() => {
-    if (focusRevision === 0 || featureEntitiesRef.current.size === 0) return
+    // Move only for a new focus request (Feature Explorer click, "Fit
+    // selected trajectory"), not on every selection change or remount.
+    if (focusRevision === handledFocusRevisionRef.current) return
+    handledFocusRevisionRef.current = focusRevision
+    const viewer = viewerRef.current
+    if (!viewer || featureEntitiesRef.current.size === 0) return
     const renderedEntities = [...featureEntitiesRef.current.values()]
     const selectedEntities = selectedFeatureId
       ? renderedEntities.filter((entity) => {
@@ -192,7 +221,10 @@ export function CesiumMap({
           return entityId.startsWith(`${selectedFeatureId}--geometry--`)
         })
       : renderedEntities
-    void viewerRef.current?.zoomTo(selectedEntities)
+    if (selectedEntities.length === 0) return
+    void viewer.flyTo(selectedEntities, {
+      duration: FOCUS_FLIGHT_DURATION_SECONDS,
+    })
   }, [focusRevision, selectedFeatureId])
 
   return (

@@ -6,6 +6,11 @@ import {
   loadMovingFeatures,
   type MovingFeatureLoadError,
 } from '../../services/loadMovingFeatures'
+import {
+  captureWorkspaceSnapshot,
+  MAX_DATASETS,
+  useDatasetStore,
+} from '../../store/datasetStore'
 import { useServerCollectionStore } from '../../store/serverCollectionStore'
 import { Icon } from '../ui/Icon'
 import { ServerDataSourcePanel } from './ServerDataSourcePanel'
@@ -76,14 +81,29 @@ export function LocalFileLoader({
   const [dragOver, setDragOver] = useState(false)
   const [source, setSource] = useState<'file' | 'server'>('file')
   const [state, setState] = useState<UploadState>({ status: 'idle' })
+  const datasets = useDatasetStore((store) => store.datasets)
+  const activeDatasetId = useDatasetStore((store) => store.activeId)
+  const datasetListFull = datasets.length >= MAX_DATASETS
+  const leastRecentlyUsed = datasets
+    .filter((dataset) => dataset.id !== activeDatasetId)
+    .reduce<(typeof datasets)[number] | undefined>(
+      (oldest, dataset) =>
+        !oldest || dataset.lastUsedAt < oldest.lastUsedAt ? dataset : oldest,
+      undefined,
+    )
 
   if (!open) return null
 
   const processFile = async (file: File) => {
     setState({ status: 'loading', filename: file.name })
+    // Park the current dataset before a successful load replaces it.
+    const previous = captureWorkspaceSnapshot()
     const result = await loadMovingFeatures(new FileDataSource(file))
     if (result.success) {
       useServerCollectionStore.getState().clearSession()
+      useDatasetStore
+        .getState()
+        .addLoadedDataset({ name: file.name, source: 'file' }, previous)
       setState({
         status: 'success',
         filename: file.name,
@@ -153,7 +173,22 @@ export function LocalFileLoader({
           </button>
         </div>
 
-        {source === 'file' ? (
+        {datasetListFull ? (
+          <div className="upload-status dataset-limit-note" role="alert">
+            <Icon name="alert" />
+            <div>
+              <strong>Dataset list is full</strong>
+              <p>
+                Up to {MAX_DATASETS} datasets can be kept at once. Remove one
+                from the Dataset list in the header first
+                {leastRecentlyUsed
+                  ? ` (least recently used: ${leastRecentlyUsed.name})`
+                  : ''}
+                .
+              </p>
+            </div>
+          </div>
+        ) : source === 'file' ? (
           <>
             <div
               className={`file-drop-zone ${dragOver ? 'is-drag-over' : ''}`}
@@ -211,8 +246,8 @@ export function LocalFileLoader({
                     <strong>{state.filename} loaded</strong>
                     <p>
                       {state.count} moving{' '}
-                      {state.count === 1 ? 'feature' : 'features'} replaced the
-                      current dataset.
+                      {state.count === 1 ? 'feature' : 'features'} added as a
+                      new dataset.
                     </p>
                   </div>
                 </>

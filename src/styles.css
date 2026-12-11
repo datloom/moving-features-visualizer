@@ -18,13 +18,13 @@
   color: var(--foreground);
   background: var(--background);
   font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -128,18 +128,176 @@ select {
   display: none;
 }
 .dataset-control {
+  position: relative;
   gap: 8px;
   color: var(--muted);
   font-size: 0.7rem;
 }
-.dataset-control select {
+.dataset-switcher-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   min-width: 180px;
+  max-width: 320px;
   height: 30px;
-  padding: 0 28px 0 9px;
+  padding: 0 7px 0 9px;
   border: 1px solid var(--border);
   border-radius: 2px;
+  color: var(--foreground);
   background: var(--surface-elevated);
   font-size: 0.73rem;
+  cursor: pointer;
+}
+.dataset-switcher-button:hover,
+.dataset-switcher-button.is-open {
+  border-color: var(--border-strong);
+}
+.dataset-switcher-button > .icon {
+  flex: none;
+  color: var(--muted);
+}
+/* The inner database icon only appears in the compact mobile layout. */
+.dataset-switcher-button > .icon:first-child {
+  display: none;
+}
+.dataset-name {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dataset-count {
+  flex: none;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  color: var(--muted-strong);
+  background: rgb(126 151 158 / 18%);
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-align: center;
+}
+.dataset-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: min(70vh, 520px);
+  border: 1px solid rgb(126 151 158 / 35%);
+  color: var(--foreground);
+  background: rgb(9 14 17 / 96%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+  transform: translateX(-50%);
+}
+.dataset-menu-header {
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.dataset-menu-note {
+  margin: 0;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--warning);
+  font-size: 0.62rem;
+}
+.dataset-list {
+  flex: 1;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.dataset-row {
+  padding: 2px 6px 2px 4px;
+}
+.dataset-row-main {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.dataset-row-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 6px 6px 4px;
+  border: 1px solid transparent;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.dataset-row-select:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.dataset-row-select:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.dataset-row.is-active .dataset-row-select {
+  border-color: rgb(70 201 187 / 35%);
+  background: rgb(70 201 187 / 8%);
+}
+.dataset-row-check {
+  display: grid;
+  flex: none;
+  width: 16px;
+  place-items: center;
+  color: var(--primary);
+}
+.dataset-row-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.dataset-row-copy strong,
+.dataset-row-copy small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dataset-row-copy strong {
+  font-size: 0.72rem;
+}
+.dataset-row-copy small {
+  color: var(--muted);
+  font-size: 0.6rem;
+}
+.dataset-row .scene-layer-icon-button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.dataset-row .scene-layer-confirm {
+  margin: 4px 0 4px 26px;
+}
+.dataset-menu-footer {
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.dataset-menu-footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  background: var(--surface-elevated);
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+.dataset-menu-footer button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.dataset-limit-note {
+  margin: 14px 16px;
 }
 .header-status {
   gap: 7px;
@@ -175,15 +333,9 @@ select {
   border-radius: 50%;
   background: var(--muted);
 }
-.status-dot-demo {
+.status-dot-ready {
   background: var(--success);
   box-shadow: 0 0 0 3px rgb(99 198 140 / 10%);
-}
-.status-dot-error {
-  background: var(--destructive);
-}
-.status-dot-loading {
-  background: var(--warning);
 }
 .workspace-shell {
   position: relative;
@@ -1346,37 +1498,6 @@ select {
 .time-query-actions .time-query-apply:hover:not(:disabled) {
   background: var(--primary);
 }
-.workspace-state {
-  display: grid;
-  grid-row: 1 / -1;
-  align-content: center;
-  justify-items: center;
-  padding: 32px;
-  color: var(--muted);
-  text-align: center;
-  background: #0c1114;
-}
-.workspace-state h2 {
-  margin: 12px 0 5px;
-  color: var(--foreground);
-  font-size: 0.9rem;
-}
-.workspace-state p {
-  margin: 0;
-  font-size: 0.72rem;
-}
-.workspace-state ul {
-  margin: 14px 0 0;
-  padding: 12px 28px;
-  border: 1px solid #633b3e;
-  color: #e9b5b7;
-  background: #261719;
-  font-size: 0.7rem;
-  text-align: left;
-}
-.workspace-state-error > .icon {
-  color: var(--destructive);
-}
 .loading-spinner {
   width: 24px;
   height: 24px;
@@ -1564,8 +1685,8 @@ select {
   background: var(--background);
   text-align: center;
   transition:
-    border-color 120ms ease,
-    background 120ms ease;
+          border-color 120ms ease,
+          background 120ms ease;
 }
 .file-drop-zone.is-drag-over {
   border-color: var(--primary);
@@ -1663,7 +1784,9 @@ select {
 .map-mode-control button:focus-visible,
 .visualization-mode-control button:focus-visible,
 .feature-row:focus-visible,
-.dataset-control select:focus-visible,
+.dataset-switcher-button:focus-visible,
+.dataset-row-select:focus-visible,
+.dataset-menu-footer button:focus-visible,
 .feature-search input:focus-visible,
 .transport-button:focus-visible,
 .playback-rate-control select:focus-visible,
@@ -1750,12 +1873,24 @@ select {
   .brand-copy h1 {
     font-size: 0.76rem;
   }
-  .dataset-control select {
+  /* Compact switcher: database icon and dataset count only. */
+  .dataset-switcher-button {
     min-width: 0;
-    width: 134px;
+    padding: 0 7px;
   }
-  .dataset-control {
+  .dataset-switcher-button > .icon:first-child {
+    display: block;
+  }
+  .dataset-name {
     display: none;
+  }
+  .dataset-menu {
+    position: fixed;
+    top: 52px;
+    left: 8px;
+    width: auto;
+    right: 8px;
+    transform: none;
   }
   .header-actions {
     gap: 6px;

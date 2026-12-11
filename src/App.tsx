@@ -4,11 +4,11 @@ import { FloatingImageViewer } from './components/chart/FloatingImageViewer'
 import { TemporalPropertiesPanel } from './components/chart/TemporalPropertiesPanel'
 import { LocalFileLoader } from './components/data/LocalFileLoader'
 import { FeatureExplorer } from './components/feature/FeatureExplorer'
-import { AppHeader, type WorkspaceMode } from './components/layout/AppHeader'
-import { WorkspaceState } from './components/layout/WorkspaceState'
+import { AppHeader } from './components/layout/AppHeader'
 import { MapWorkspace } from './components/map/MapWorkspace'
 import { PlaybackController } from './components/timeline/PlaybackController'
 import { TimelineControls } from './components/timeline/TimelineControls'
+import { useDatasetStore } from './store/datasetStore'
 import { useFeatureStore } from './store/featureStore'
 import {
   harborMovingFeature,
@@ -22,8 +22,6 @@ if (useFeatureStore.getState().features.length === 0) {
 }
 
 export function App() {
-  const [mode, setMode] = useState<WorkspaceMode>('demo')
-  const [datasetName, setDatasetName] = useState('Tokyo field survey')
   const [explorerOpen, setExplorerOpen] = useState(false)
   const [fileLoaderOpen, setFileLoaderOpen] = useState(false)
   const [showFeatureExplorer, setShowFeatureExplorer] = useState(true)
@@ -31,6 +29,7 @@ export function App() {
   const selectedFeatureRef = useRef<HTMLElement | null>(null)
   const features = useFeatureStore((state) => state.features)
   const selectedFeatureId = useFeatureStore((state) => state.selectedFeatureId)
+  const activeDatasetId = useDatasetStore((state) => state.activeId)
   const selectedFeature =
     features.find((feature) => feature.id === selectedFeatureId) ??
     sampleMovingFeature
@@ -38,10 +37,7 @@ export function App() {
   return (
     <main className="app-shell">
       <AppHeader
-        datasetName={datasetName}
         explorerOpen={explorerOpen}
-        mode={mode}
-        onModeChange={setMode}
         onOpenData={() => setFileLoaderOpen(true)}
         onToggleExplorer={() => setExplorerOpen((open) => !open)}
       />
@@ -53,7 +49,7 @@ export function App() {
           features={features}
           onClose={() => setExplorerOpen(false)}
           onSelect={(featureId) => {
-            useFeatureStore.getState().selectFeature(featureId)
+            useFeatureStore.getState().focusFeature(featureId)
             setExplorerOpen(false)
           }}
           open={explorerOpen}
@@ -70,29 +66,25 @@ export function App() {
         <div
           className={`primary-workspace ${!showTemporalProperties ? 'temporal-collapsed' : ''}`}
         >
-          {mode === 'demo' ? (
-            <>
-              <MapWorkspace
-                feature={selectedFeature}
-                features={features}
-                onToggleFeatureExplorer={() =>
-                  setShowFeatureExplorer((visible) => !visible)
-                }
-                onToggleTemporalProperties={() =>
-                  setShowTemporalProperties((visible) => !visible)
-                }
-                selectedFeatureRef={selectedFeatureRef}
-                showFeatureExplorer={showFeatureExplorer}
-                showTemporalProperties={showTemporalProperties}
-              />
-              <TemporalPropertiesPanel
-                collapsed={!showTemporalProperties}
-                feature={selectedFeature}
-              />
-            </>
-          ) : (
-            <WorkspaceState kind={mode} />
-          )}
+          <MapWorkspace
+            feature={selectedFeature}
+            features={features}
+            onToggleFeatureExplorer={() =>
+              setShowFeatureExplorer((visible) => !visible)
+            }
+            onToggleTemporalProperties={() =>
+              setShowTemporalProperties((visible) => !visible)
+            }
+            selectedFeatureRef={selectedFeatureRef}
+            showFeatureExplorer={showFeatureExplorer}
+            showTemporalProperties={showTemporalProperties}
+          />
+          <TemporalPropertiesPanel
+            // Start the comparison selection afresh for each dataset.
+            key={activeDatasetId}
+            collapsed={!showTemporalProperties}
+            feature={selectedFeature}
+          />
         </div>
       </div>
       <FloatingImageViewer selectedFeatureRef={selectedFeatureRef} />
@@ -100,9 +92,7 @@ export function App() {
       <PlaybackController />
       <LocalFileLoader
         onClose={() => setFileLoaderOpen(false)}
-        onLoaded={(filename) => {
-          setDatasetName(filename)
-          setMode('demo')
+        onLoaded={() => {
           setFileLoaderOpen(false)
         }}
         open={fileLoaderOpen}

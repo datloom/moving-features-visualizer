@@ -18,10 +18,20 @@ export interface FeatureState {
    * feature (Feature Explorer click, "Fit selected trajectory").
    */
   readonly focusRevision: number
+  /**
+   * Incremented whenever the whole dataset is replaced (load or dataset
+   * switch), so views rebuild even when Feature IDs repeat across datasets.
+   */
+  readonly datasetGeneration: number
 }
 
 export interface FeatureActions {
   replaceFeatures: (features: readonly MovingFeature[]) => void
+  /** Puts a previously loaded dataset back, keeping its selection. */
+  restoreFeatures: (
+    features: readonly MovingFeature[],
+    selectedFeatureId: string | undefined,
+  ) => void
   appendFeatures: (features: readonly MovingFeature[]) => void
   appendTemporalData: (
     featureId: string,
@@ -53,6 +63,7 @@ export const initialFeatureState: FeatureState = {
   features: [],
   selectedFeatureId: undefined,
   focusRevision: 0,
+  datasetGeneration: 0,
 }
 
 const geometryFingerprint = (segment: TemporalGeometry): string =>
@@ -91,10 +102,21 @@ const uniqueAdditions = <Value>(
 export const useFeatureStore = create<FeatureStore>((set) => ({
   ...initialFeatureState,
   replaceFeatures: (features) =>
-    set({
+    set((state) => ({
       features: [...features],
       selectedFeatureId: features[0]?.id,
-    }),
+      datasetGeneration: state.datasetGeneration + 1,
+    })),
+  restoreFeatures: (features, selectedFeatureId) =>
+    set((state) => ({
+      features: [...features],
+      selectedFeatureId:
+        selectedFeatureId !== undefined &&
+        features.some(({ id }) => id === selectedFeatureId)
+          ? selectedFeatureId
+          : features[0]?.id,
+      datasetGeneration: state.datasetGeneration + 1,
+    })),
   appendFeatures: (features) =>
     set((state) => {
       const existingIds = new Set(state.features.map(({ id }) => id))

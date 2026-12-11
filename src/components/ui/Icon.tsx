@@ -1,6 +1,8 @@
 export type IconName =
   | 'activity'
   | 'alert'
+  | 'check'
+  | 'chevronDown'
   | 'chevronLeft'
   | 'chevronRight'
   | 'crosshair'
@@ -34,6 +36,8 @@ export function Icon({ name, size = 16 }: IconProps) {
         <path d="M12 9v4M12 17h.01" />
       </>
     ),
+    check: <path d="M20 6 9 17l-5-5" />,
+    chevronDown: <path d="m6 9 6 6 6-6" />,
     chevronLeft: <path d="m15 18-6-6 6-6" />,
     chevronRight: <path d="m9 18 6-6-6-6" />,
     crosshair: (
