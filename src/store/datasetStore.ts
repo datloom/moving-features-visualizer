@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import type { MovingFeature } from '../mfjson/types'
+import { useDatasetLoadStore } from './datasetLoadStore'
 import { useFeatureStore } from './featureStore'
 import {
   useFeatureTemporalPaginationStore,
@@ -104,20 +105,52 @@ export const uniqueDatasetName = (
   return `${base} (${index})`
 }
 
-/**
- * True while server requests may still write into the workspace stores;
- * switching then would mix their results into another dataset.
- */
-export const isWorkspaceBusy = (): boolean => {
-  if (useServerCollectionStore.getState().loadingMore) return true
-  return Object.values(
-    useFeatureTemporalPaginationStore.getState().features,
-  ).some(
+const paginationBusy = (
+  features: ReturnType<
+    typeof useFeatureTemporalPaginationStore.getState
+  >['features'],
+): boolean =>
+  Object.values(features).some(
     (feature) =>
       feature.refreshing ||
       feature.geometry.loading ||
       feature.properties.loading,
   )
+
+/**
+ * True while a dataset load or a server request may still write into the
+ * workspace stores; switching, removing or loading another dataset then
+ * would mix its result into the wrong dataset.
+ */
+export const isWorkspaceBusy = (): boolean =>
+  useDatasetLoadStore.getState().pendingLoad !== undefined ||
+  useServerCollectionStore.getState().loadingMore ||
+  paginationBusy(useFeatureTemporalPaginationStore.getState().features)
+
+/** React hook form of {@link isWorkspaceBusy}. */
+export const useWorkspaceBusy = (): boolean => {
+  const pendingLoad = useDatasetLoadStore((state) => state.pendingLoad)
+  const loadingMore = useServerCollectionStore((state) => state.loadingMore)
+  const pagination = useFeatureTemporalPaginationStore((state) =>
+    paginationBusy(state.features),
+  )
+  return pendingLoad !== undefined || loadingMore || pagination
+}
+
+/**
+ * Claims the workspace for a dataset load. Returns false, and changes
+ * nothing, while the workspace is busy or the dataset list is full; on true
+ * the caller must call {@link endDatasetLoad} once the load settles.
+ */
+export const beginDatasetLoad = (name: string): boolean => {
+  if (isWorkspaceBusy()) return false
+  if (useDatasetStore.getState().datasets.length >= MAX_DATASETS) return false
+  useDatasetLoadStore.setState({ pendingLoad: { name } })
+  return true
+}
+
+export const endDatasetLoad = (): void => {
+  useDatasetLoadStore.setState({ pendingLoad: undefined })
 }
 
 /** Copies the active dataset's state out of the workspace stores. */

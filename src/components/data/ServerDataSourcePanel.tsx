@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { MovingFeaturesApiClient } from '../../services/moving-features-api/MovingFeaturesApiClient'
 import { MovingFeaturesApiDataSource } from '../../services/moving-features-api/MovingFeaturesApiDataSource'
@@ -11,8 +11,11 @@ import {
 } from '../../services/moving-features-api/types'
 import { loadMovingFeatures } from '../../services/loadMovingFeatures'
 import {
+  beginDatasetLoad,
   captureWorkspaceSnapshot,
+  endDatasetLoad,
   useDatasetStore,
+  useWorkspaceBusy,
 } from '../../store/datasetStore'
 import { useServerCollectionStore } from '../../store/serverCollectionStore'
 import { Icon } from '../ui/Icon'
@@ -49,13 +52,23 @@ const formatExtentTime = (collection: MovingFeatureCollection): string => {
 
 export function ServerDataSourcePanel({
   onLoaded,
+  onLoadingChange,
 }: {
   readonly onLoaded: (datasetName: string) => void
+  /** Tells the dialog whether this panel is showing its own load. */
+  readonly onLoadingChange?: (loading: boolean) => void
 }) {
   const [serverUrl, setServerUrl] = useState(DEFAULT_API_BASE_URL)
   const [selectedId, setSelectedId] = useState('')
   const [limit, setLimit] = useState(String(DEFAULT_FEATURE_LIMIT))
   const [state, setState] = useState<ServerState>({ status: 'idle' })
+  const workspaceBusy = useWorkspaceBusy()
+  const loading = state.status === 'loading'
+
+  useEffect(() => {
+    onLoadingChange?.(loading)
+  }, [loading, onLoadingChange])
+  useEffect(() => () => onLoadingChange?.(false), [onLoadingChange])
   const collections = 'collections' in state ? (state.collections ?? []) : []
   const parsedLimit = Number(limit)
   const validLimit =
@@ -84,52 +97,61 @@ export function ServerDataSourcePanel({
 
   const loadCollection = async () => {
     if (!selectedId || !validLimit) return
-    setState({ status: 'loading', collections })
-    const client = new MovingFeaturesApiClient(serverUrl)
-    const source = new MovingFeaturesApiDataSource(client, selectedId, {
-      limit: parsedLimit,
-      offset: 0,
-    })
-    // Park the current dataset before a successful load replaces it.
-    const previous = captureWorkspaceSnapshot()
-    const result = await loadMovingFeatures(source)
-    if (!result.success) {
-      setState({ status: 'error', message: result.error.message, collections })
-      return
-    }
-    const summary = source.loadResult
     const selected = collections.find(
       (collection) => collection.id === selectedId,
     )
-    if (summary) {
-      useServerCollectionStore.getState().installSession(
-        {
-          baseUrl: serverUrl,
-          collectionId: selectedId,
-          collectionTitle: selected?.title ?? selectedId,
-          limit: parsedLimit,
-          numberMatched: summary.pagination.numberMatched,
-        },
-        summary,
-      )
-    } else {
-      // Do not carry the previous dataset's server session over.
-      useServerCollectionStore.getState().clearSession()
+    const datasetName = selected?.title ?? selectedId
+    // Hold switching and other loads until this one settles, even if the
+    // dialog closes meanwhile.
+    if (!beginDatasetLoad(datasetName)) return
+    setState({ status: 'loading', collections })
+    try {
+      const client = new MovingFeaturesApiClient(serverUrl)
+      const source = new MovingFeaturesApiDataSource(client, selectedId, {
+        limit: parsedLimit,
+        offset: 0,
+      })
+      // Park the current dataset before a successful load replaces it.
+      const previous = captureWorkspaceSnapshot()
+      const result = await loadMovingFeatures(source)
+      if (!result.success) {
+        setState({
+          status: 'error',
+          message: result.error.message,
+          collections,
+        })
+        return
+      }
+      const summary = source.loadResult
+      if (summary) {
+        useServerCollectionStore.getState().installSession(
+          {
+            baseUrl: serverUrl,
+            collectionId: selectedId,
+            collectionTitle: datasetName,
+            limit: parsedLimit,
+            numberMatched: summary.pagination.numberMatched,
+          },
+          summary,
+        )
+      } else {
+        // Do not carry the previous dataset's server session over.
+        useServerCollectionStore.getState().clearSession()
+      }
+      useDatasetStore
+        .getState()
+        .addLoadedDataset({ name: datasetName, source: 'server' }, previous)
+      setState({
+        status: 'success',
+        count: result.features.length,
+        failures: summary?.failures.length ?? 0,
+        truncated: summary?.pagination.truncated ?? false,
+        collections,
+      })
+      onLoaded(datasetName)
+    } finally {
+      endDatasetLoad()
     }
-    useDatasetStore
-      .getState()
-      .addLoadedDataset(
-        { name: selected?.title ?? selectedId, source: 'server' },
-        previous,
-      )
-    setState({
-      status: 'success',
-      count: result.features.length,
-      failures: summary?.failures.length ?? 0,
-      truncated: summary?.pagination.truncated ?? false,
-      collections,
-    })
-    onLoaded(selected?.title ?? selectedId)
   }
 
   return (
@@ -211,7 +233,7 @@ export function ServerDataSourcePanel({
           ) : null}
           <button
             className="server-primary-button"
-            disabled={!selectedId || !validLimit || state.status === 'loading'}
+            disabled={!selectedId || !validLimit || workspaceBusy}
             onClick={() => void loadCollection()}
             type="button"
           >

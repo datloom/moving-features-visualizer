@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import {
   useDatasetStore,
+  useWorkspaceBusy,
   type DatasetEntry,
   type DatasetSource,
 } from '../../store/datasetStore'
 import { useFeatureStore } from '../../store/featureStore'
-import { useFeatureTemporalPaginationStore } from '../../store/featureTemporalPaginationStore'
 import {
   useServerCollectionStore,
   type ServerCollectionSession,
@@ -53,19 +53,6 @@ const summaryText = (dataset: DatasetEntry, summary: DatasetSummary) =>
     .join(' · ')
 
 /** True while server requests may still write into the active dataset. */
-const useWorkspaceBusy = () => {
-  const loadingMore = useServerCollectionStore((state) => state.loadingMore)
-  const paginationBusy = useFeatureTemporalPaginationStore((state) =>
-    Object.values(state.features).some(
-      (feature) =>
-        feature.refreshing ||
-        feature.geometry.loading ||
-        feature.properties.loading,
-    ),
-  )
-  return loadingMore || paginationBusy
-}
-
 function DatasetRow({
   dataset,
   active,
@@ -273,7 +260,7 @@ export function DatasetSwitcher({
           </header>
           {busy ? (
             <p className="dataset-menu-note" role="status">
-              Switching is unavailable while server data is loading.
+              Switching is unavailable while data is loading.
             </p>
           ) : null}
           <ul className="dataset-list">

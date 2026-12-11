@@ -1,9 +1,13 @@
+import { useDatasetLoadStore } from '../../store/datasetLoadStore'
 import { useServerCollectionStore } from '../../store/serverCollectionStore'
 
 export function ServerCollectionStatus() {
   const session = useServerCollectionStore((state) => state.session)
   const loadingMore = useServerCollectionStore((state) => state.loadingMore)
   const error = useServerCollectionStore((state) => state.error)
+  const datasetLoading = useDatasetLoadStore(
+    (state) => state.pendingLoad !== undefined,
+  )
 
   if (!session) return null
 
@@ -32,7 +36,7 @@ export function ServerCollectionStatus() {
       </div>
       {session.hasMore ? (
         <button
-          disabled={loadingMore}
+          disabled={loadingMore || datasetLoading}
           onClick={() => void useServerCollectionStore.getState().loadMore()}
           type="button"
         >

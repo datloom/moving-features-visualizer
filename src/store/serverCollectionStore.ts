@@ -7,6 +7,7 @@ import type {
   DateTimeInterval,
 } from '../services/moving-features-api/types'
 import { loadMovingFeatures } from '../services/loadMovingFeatures'
+import { useDatasetLoadStore } from './datasetLoadStore'
 import { useFeatureStore } from './featureStore'
 import { useFeatureTemporalPaginationStore } from './featureTemporalPaginationStore'
 
@@ -96,6 +97,8 @@ export const useServerCollectionStore = create<ServerCollectionState>(
       const current = get()
       if (!current.session || current.loadingMore || !current.session.hasMore)
         return
+      // A dataset load in progress will replace this session's features.
+      if (useDatasetLoadStore.getState().pendingLoad) return
       const session = current.session
       set({ loadingMore: true, error: undefined })
       const source = new MovingFeaturesApiDataSource(

@@ -6,10 +6,14 @@ import {
   loadMovingFeatures,
   type MovingFeatureLoadError,
 } from '../../services/loadMovingFeatures'
+import { useDatasetLoadStore } from '../../store/datasetLoadStore'
 import {
+  beginDatasetLoad,
   captureWorkspaceSnapshot,
+  endDatasetLoad,
   MAX_DATASETS,
   useDatasetStore,
+  useWorkspaceBusy,
 } from '../../store/datasetStore'
 import { useServerCollectionStore } from '../../store/serverCollectionStore'
 import { Icon } from '../ui/Icon'
@@ -81,6 +85,13 @@ export function LocalFileLoader({
   const [dragOver, setDragOver] = useState(false)
   const [source, setSource] = useState<'file' | 'server'>('file')
   const [state, setState] = useState<UploadState>({ status: 'idle' })
+  const [serverLoading, setServerLoading] = useState(false)
+  const pendingLoad = useDatasetLoadStore((store) => store.pendingLoad)
+  const workspaceBusy = useWorkspaceBusy()
+  // Busy for a reason this dialog is not already showing: a load that kept
+  // running after the dialog closed, or server data still arriving.
+  const busyElsewhere =
+    workspaceBusy && state.status !== 'loading' && !serverLoading
   const datasets = useDatasetStore((store) => store.datasets)
   const activeDatasetId = useDatasetStore((store) => store.activeId)
   const datasetListFull = datasets.length >= MAX_DATASETS
@@ -95,23 +106,30 @@ export function LocalFileLoader({
   if (!open) return null
 
   const processFile = async (file: File) => {
+    // Hold switching and other loads until this one settles, even if the
+    // dialog closes meanwhile.
+    if (!beginDatasetLoad(file.name)) return
     setState({ status: 'loading', filename: file.name })
-    // Park the current dataset before a successful load replaces it.
-    const previous = captureWorkspaceSnapshot()
-    const result = await loadMovingFeatures(new FileDataSource(file))
-    if (result.success) {
-      useServerCollectionStore.getState().clearSession()
-      useDatasetStore
-        .getState()
-        .addLoadedDataset({ name: file.name, source: 'file' }, previous)
-      setState({
-        status: 'success',
-        filename: file.name,
-        count: result.features.length,
-      })
-      onLoaded(file.name)
-    } else {
-      setState({ status: 'error', filename: file.name, error: result.error })
+    try {
+      // Park the current dataset before a successful load replaces it.
+      const previous = captureWorkspaceSnapshot()
+      const result = await loadMovingFeatures(new FileDataSource(file))
+      if (result.success) {
+        useServerCollectionStore.getState().clearSession()
+        useDatasetStore
+          .getState()
+          .addLoadedDataset({ name: file.name, source: 'file' }, previous)
+        setState({
+          status: 'success',
+          filename: file.name,
+          count: result.features.length,
+        })
+        onLoaded(file.name)
+      } else {
+        setState({ status: 'error', filename: file.name, error: result.error })
+      }
+    } finally {
+      endDatasetLoad()
     }
   }
 
@@ -172,6 +190,20 @@ export function LocalFileLoader({
             Server
           </button>
         </div>
+
+        {busyElsewhere ? (
+          <div className="upload-status dataset-busy-note" role="status">
+            <span className="loading-spinner" />
+            <div>
+              <strong>
+                {pendingLoad
+                  ? `Loading ${pendingLoad.name}`
+                  : 'Server data is loading'}
+              </strong>
+              <p>New datasets can be opened once it finishes.</p>
+            </div>
+          </div>
+        ) : null}
 
         {datasetListFull ? (
           <div className="upload-status dataset-limit-note" role="alert">
@@ -265,7 +297,10 @@ export function LocalFileLoader({
             {issues ? <ValidationIssueList issues={issues} /> : null}
           </>
         ) : (
-          <ServerDataSourcePanel onLoaded={onLoaded} />
+          <ServerDataSourcePanel
+            onLoaded={onLoaded}
+            onLoadingChange={setServerLoading}
+          />
         )}
       </section>
     </div>
