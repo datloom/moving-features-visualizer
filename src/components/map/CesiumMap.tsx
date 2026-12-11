@@ -22,6 +22,7 @@ const INITIAL_CAMERA = Cartesian3.fromDegrees(0, 20, 20_000_000)
 const OPEN_STREET_MAP_URL = 'https://tile.openstreetmap.org/'
 const EMPTY_FEATURES: readonly MovingFeature[] = []
 const SCENE_MORPH_DURATION_SECONDS = 0.5
+const FOCUS_FLIGHT_DURATION_SECONDS = 1.2
 
 export type MapMode = '2d' | '3d'
 
@@ -44,6 +45,7 @@ export function CesiumMap({
   const renderedSelectionRef = useRef<Map<string, boolean>>(new Map())
   const renderedFeatureIdsRef = useRef('')
   const previousMapModeRef = useRef(mapMode)
+  const handledFocusRevisionRef = useRef(focusRevision)
   const [imageryFailed, setImageryFailed] = useState(false)
 
   useEffect(() => {
@@ -184,7 +186,12 @@ export function CesiumMap({
   }, [mapMode])
 
   useEffect(() => {
-    if (focusRevision === 0 || featureEntitiesRef.current.size === 0) return
+    // Move only for a new focus request (Feature Explorer click, "Fit
+    // selected trajectory"), not on every selection change or remount.
+    if (focusRevision === handledFocusRevisionRef.current) return
+    handledFocusRevisionRef.current = focusRevision
+    const viewer = viewerRef.current
+    if (!viewer || featureEntitiesRef.current.size === 0) return
     const renderedEntities = [...featureEntitiesRef.current.values()]
     const selectedEntities = selectedFeatureId
       ? renderedEntities.filter((entity) => {
@@ -192,7 +199,10 @@ export function CesiumMap({
           return entityId.startsWith(`${selectedFeatureId}--geometry--`)
         })
       : renderedEntities
-    void viewerRef.current?.zoomTo(selectedEntities)
+    if (selectedEntities.length === 0) return
+    void viewer.flyTo(selectedEntities, {
+      duration: FOCUS_FLIGHT_DURATION_SECONDS,
+    })
   }, [focusRevision, selectedFeatureId])
 
   return (

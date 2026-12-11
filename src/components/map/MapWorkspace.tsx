@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { MovingFeature } from '../../mfjson/types'
+import { useFeatureStore } from '../../store/featureStore'
 import { useSceneLayerStore } from '../../store/sceneLayerStore'
 import {
   TIME_AXIS_SCALE_VALUES,
@@ -36,7 +37,7 @@ export function MapWorkspace({
   /** Forwarded to SelectedFeatureInfo so the floating Image viewer can anchor below its actual rendered bounds. */
   readonly selectedFeatureRef: RefObject<HTMLElement | null>
 }) {
-  const [focusRevision, setFocusRevision] = useState(0)
+  const focusRevision = useFeatureStore((state) => state.focusRevision)
   const [mapMode, setMapMode] = useState<MapMode>('3d')
   const [visualizationMode, setVisualizationMode] =
     useState<VisualizationMode>('map')
@@ -133,14 +134,14 @@ export function MapWorkspace({
             <button
               aria-label="Fit selected trajectory"
               className="map-tool-button"
-              onClick={() => setFocusRevision((value) => value + 1)}
+              onClick={() => useFeatureStore.getState().requestFeatureFocus()}
               title="Fit selected trajectory"
               type="button"
             >
               <Icon name="crosshair" />
             </button>
             <button
-              aria-controls={sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined}
+              aria-controls={ sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined}
               aria-expanded={sceneLayersOpen}
               aria-label="Scene layers"
               className={`map-tool-button ${sceneLayersOpen ? 'is-active' : ''}`}
@@ -207,10 +208,10 @@ export function MapWorkspace({
       <div className="map-attribution">
         {visualizationMode === 'map'
           ? `${mapMode.toUpperCase()} map · WGS 84${
-            visibleSceneLayerCount > 0
-              ? ` · ${visibleSceneLayerCount} scene ${visibleSceneLayerCount === 1 ? 'layer' : 'layers'}`
-              : ''
-          }`
+              visibleSceneLayerCount > 0
+                ? ` · ${visibleSceneLayerCount} scene ${visibleSceneLayerCount === 1 ? 'layer' : 'layers'}`
+                : ''
+            }`
           : 'Columbus View · time-height axis'}
       </div>
     </section>

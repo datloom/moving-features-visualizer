@@ -36,6 +36,28 @@ const feature = (id: string): MovingFeature => ({
 describe('useFeatureStore', () => {
   beforeEach(() => useFeatureStore.setState(initialFeatureState))
 
+  it('selects a feature and requests the map to focus it', () => {
+    useFeatureStore.getState().replaceFeatures([feature('one'), feature('two')])
+    expect(useFeatureStore.getState().focusRevision).toBe(0)
+
+    useFeatureStore.getState().focusFeature('two')
+    expect(useFeatureStore.getState()).toMatchObject({
+      selectedFeatureId: 'two',
+      focusRevision: 1,
+    })
+
+    // Re-focusing the current selection still issues a new request.
+    useFeatureStore.getState().focusFeature('two')
+    useFeatureStore.getState().requestFeatureFocus()
+    expect(useFeatureStore.getState()).toMatchObject({
+      selectedFeatureId: 'two',
+      focusRevision: 3,
+    })
+
+    useFeatureStore.getState().selectFeature('one')
+    expect(useFeatureStore.getState().focusRevision).toBe(3)
+  })
+
   it('replaces features and selects the first replacement', () => {
     useFeatureStore.getState().replaceFeatures([feature('one'), feature('two')])
     useFeatureStore.getState().selectFeature('two')

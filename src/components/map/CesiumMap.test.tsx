@@ -7,6 +7,7 @@ const {
   attachSceneLayers,
   destroy,
   detachSceneLayers,
+  flyTo,
   ImageryLayer,
   imageryErrorListeners,
   morphTo2D,
@@ -56,12 +57,14 @@ const {
   const setView = vi.fn()
   const timestampToJulianDate = vi.fn((timestamp: number) => timestamp)
   const zoomTo = vi.fn(() => Promise.resolve(true))
+  const flyTo = vi.fn(() => Promise.resolve(true))
   const Viewer = vi.fn(function () {
     return {
       camera: { setView },
       clock: { currentTime: 0 },
       destroy,
       entities: { add, remove },
+      flyTo,
       isDestroyed,
       resize,
       scene: { morphTo2D, morphTo3D },
@@ -74,6 +77,7 @@ const {
     attachSceneLayers,
     destroy,
     detachSceneLayers,
+    flyTo,
     ImageryLayer,
     imageryErrorListeners,
     morphTo2D,
@@ -242,7 +246,11 @@ describe('CesiumMap', () => {
     render(<CesiumMap />)
     expect(resize).not.toHaveBeenCalled()
 
-    act(() => resizeObserverCallbacks.forEach((callback) => callback([], {} as ResizeObserver)))
+    act(() =>
+      resizeObserverCallbacks.forEach((callback) =>
+        callback([], {} as ResizeObserver),
+      ),
+    )
     expect(resize).toHaveBeenCalledTimes(1)
   })
 
@@ -408,9 +416,79 @@ describe('CesiumMap', () => {
 
     rerender(<CesiumMap features={features} focusRevision={1} />)
 
-    expect(zoomTo).toHaveBeenCalledWith([{ id: 'vehicle-1--geometry--1' }])
+    expect(flyTo).toHaveBeenCalledWith([{ id: 'vehicle-1--geometry--1' }], {
+      duration: 1.2,
+    })
+    expect(zoomTo).not.toHaveBeenCalled()
     expect(Viewer).toHaveBeenCalledTimes(viewerCalls)
     expect(movingFeatureToEntity).toHaveBeenCalledTimes(adapterCalls)
+  })
+
+  it('flies to the selected feature only when focus is requested', () => {
+    const features = [feature, { ...feature, id: 'vehicle-2' }]
+    const { rerender } = render(
+      <CesiumMap
+        features={features}
+        focusRevision={0}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(flyTo).not.toHaveBeenCalled()
+
+    // A focus request together with a new selection (Feature Explorer click).
+    rerender(
+      <CesiumMap
+        features={features}
+        focusRevision={1}
+        selectedFeatureId="vehicle-2"
+      />,
+    )
+    expect(flyTo).toHaveBeenCalledOnce()
+    expect(flyTo).toHaveBeenCalledWith(
+      [
+        { id: 'vehicle-2--geometry--1--trajectory' },
+        { id: 'vehicle-2--geometry--1--position' },
+      ],
+      { duration: 1.2 },
+    )
+
+    // Selecting without a request does not move the camera.
+    flyTo.mockClear()
+    rerender(
+      <CesiumMap
+        features={features}
+        focusRevision={1}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(flyTo).not.toHaveBeenCalled()
+
+    // Clicking the already selected feature again still flies to it.
+    rerender(
+      <CesiumMap
+        features={features}
+        focusRevision={2}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(flyTo).toHaveBeenCalledWith(
+      [
+        { id: 'vehicle-1--geometry--1--trajectory' },
+        { id: 'vehicle-1--geometry--1--position' },
+      ],
+      { duration: 1.2 },
+    )
+  })
+
+  it('does not replay an earlier focus request when the map is remounted', () => {
+    render(
+      <CesiumMap
+        features={[feature]}
+        focusRevision={3}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(flyTo).not.toHaveBeenCalled()
   })
 
   it('appends independent paths without recreating existing entities or moving the camera', () => {

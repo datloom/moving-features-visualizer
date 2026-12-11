@@ -13,6 +13,11 @@ import {
 export interface FeatureState {
   readonly features: readonly MovingFeature[]
   readonly selectedFeatureId?: string
+  /**
+   * Incremented whenever the map should move the camera to the selected
+   * feature (Feature Explorer click, "Fit selected trajectory").
+   */
+  readonly focusRevision: number
 }
 
 export interface FeatureActions {
@@ -36,6 +41,10 @@ export interface FeatureActions {
     segments: readonly DerivedMeasureSegment[],
   ) => void
   selectFeature: (featureId: string | undefined) => void
+  /** Selects the feature and asks the map to move to it. */
+  focusFeature: (featureId: string) => void
+  /** Asks the map to move to the current selection. */
+  requestFeatureFocus: () => void
 }
 
 export type FeatureStore = FeatureState & FeatureActions
@@ -43,6 +52,7 @@ export type FeatureStore = FeatureState & FeatureActions
 export const initialFeatureState: FeatureState = {
   features: [],
   selectedFeatureId: undefined,
+  focusRevision: 0,
 }
 
 const geometryFingerprint = (segment: TemporalGeometry): string =>
@@ -141,4 +151,11 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
       }),
     })),
   selectFeature: (selectedFeatureId) => set({ selectedFeatureId }),
+  focusFeature: (selectedFeatureId) =>
+    set((state) => ({
+      selectedFeatureId,
+      focusRevision: state.focusRevision + 1,
+    })),
+  requestFeatureFocus: () =>
+    set((state) => ({ focusRevision: state.focusRevision + 1 })),
 }))

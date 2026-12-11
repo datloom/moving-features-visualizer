@@ -1,11 +1,19 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { MovingFeature } from '../../mfjson/types'
 
 vi.mock('./CesiumMap', () => ({
-  CesiumMap: ({ mapMode }: { readonly mapMode: string }) => (
-    <div data-testid="cesium-map-mode">{mapMode}</div>
+  CesiumMap: ({
+    focusRevision,
+    mapMode,
+  }: {
+    readonly focusRevision: number
+    readonly mapMode: string
+  }) => (
+    <div data-focus-revision={focusRevision} data-testid="cesium-map-mode">
+      {mapMode}
+    </div>
   ),
 }))
 
@@ -19,6 +27,7 @@ vi.mock('../feature/SelectedFeatureInfo', () => ({
   SelectedFeatureInfo: () => null,
 }))
 
+import { initialFeatureState, useFeatureStore } from '../../store/featureStore'
 import {
   initialSceneLayerState,
   useSceneLayerStore,
@@ -161,36 +170,87 @@ describe('MapWorkspace scene layers', () => {
     renderWorkspace()
     const button = screen.getByRole('button', { name: 'Scene layers' })
     expect(button).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Scene layers' }),
+    ).not.toBeInTheDocument()
 
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(button).toHaveAttribute('aria-controls', 'scene-layers-panel')
-    expect(screen.getByRole('region', { name: 'Scene layers' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Scene layers' }),
+    ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Close scene layers' }))
     expect(button).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Scene layers' }),
+    ).not.toBeInTheDocument()
   })
 
   it('counts visible, non-failed layers in the badge and attribution', () => {
     const store = useSceneLayerStore.getState()
-    const ready = store.addLayer({ name: 'Towers', kind: '3d-tiles', origin: 'local' })
+    const ready = store.addLayer({
+      name: 'Towers',
+      kind: '3d-tiles',
+      origin: 'local',
+    })
     store.setLayerStatus(ready, { state: 'ready' })
-    const hidden = store.addLayer({ name: 'City', kind: 'citygml', origin: 'local' })
+    const hidden = store.addLayer({
+      name: 'City',
+      kind: 'citygml',
+      origin: 'local',
+    })
     store.setLayerVisible(hidden, false)
-    const failed = store.addLayer({ name: 'Bad', kind: '3d-tiles', origin: 'url' })
+    const failed = store.addLayer({
+      name: 'Bad',
+      kind: '3d-tiles',
+      origin: 'url',
+    })
     store.setLayerStatus(failed, { state: 'error', message: 'nope' })
 
     renderWorkspace()
-    expect(screen.getByRole('button', { name: 'Scene layers' })).toHaveTextContent('1')
-    expect(screen.getByText('3D map · WGS 84 · 1 scene layer')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Scene layers' }),
+    ).toHaveTextContent('1')
+    expect(
+      screen.getByText('3D map · WGS 84 · 1 scene layer'),
+    ).toBeInTheDocument()
   })
 
   it('hides the scene layers panel in Space-Time mode and restores it', () => {
     renderWorkspace()
     fireEvent.click(screen.getByRole('button', { name: 'Scene layers' }))
     fireEvent.click(screen.getByRole('button', { name: 'Space-Time' }))
-    expect(screen.queryByRole('region', { name: 'Scene layers' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Scene layers' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('MapWorkspace feature focus', () => {
+  afterEach(() => {
+    cleanup()
+    useFeatureStore.setState(initialFeatureState)
+  })
+
+  it('passes focus requests from the store and the fit button to the map', () => {
+    render(
+      <MapWorkspace
+        feature={feature}
+        features={[feature]}
+        {...panelVisibilityProps()}
+      />,
+    )
+    const map = screen.getByTestId('cesium-map-mode')
+    expect(map).toHaveAttribute('data-focus-revision', '0')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Fit selected trajectory' }),
+    )
+    expect(map).toHaveAttribute('data-focus-revision', '1')
+
+    act(() => useFeatureStore.getState().focusFeature('height-test'))
+    expect(map).toHaveAttribute('data-focus-revision', '2')
   })
 })
