@@ -1,5 +1,8 @@
 import { geometryAtTime } from '../../mfjson/geometryAtTime'
-import { movingLineStringTopologyCompatible } from '../../mfjson/geometryTrail'
+import {
+  buildMovingPointPathSamples,
+  movingLineStringTopologyCompatible,
+} from '../../mfjson/geometryTrail'
 import { movingPolygonTopologyCompatible } from '../../mfjson/movingPolygonTrail'
 import type { Position } from '../../mfjson/motionCurve'
 import {
@@ -431,7 +434,6 @@ const transformSegment = (
   scale: number,
 ): SpaceTimeSegment => {
   const window = { start: extent.minTime, end: extent.maxTime }
-  const times = windowedGeometrySampleTimes(segment, window)
   if (segment.type === 'MovingPoint') {
     const points = samplesInWindow(segment.samples, extent).map((sample) => ({
       time: sample.time,
@@ -479,27 +481,17 @@ const transformSegment = (
       interpolation: segment.interpolation,
       segmentIndex,
       points,
+      // Every source sample, so the path turns where the marker does.
       paths: [
-        times.flatMap((time) => {
-          const evaluated = geometryAtTime(segment, time)
-          return evaluated?.type === 'MovingPoint'
-            ? [
-                {
-                  time,
-                  ...toPosition(
-                    evaluated.position,
-                    time,
-                    extent,
-                    height,
-                    scale,
-                  ),
-                },
-              ]
-            : []
-        }),
+        buildMovingPointPathSamples(segment, window).map((sample) => ({
+          time: sample.time,
+          ...toPosition(sample, sample.time, extent, height, scale),
+        })),
       ],
     }
   }
+  // LineString and Polygon slices are drawn per snapshot, so they stay capped.
+  const times = windowedGeometrySampleTimes(segment, window)
   if (segment.type === 'MovingLineString') {
     if (!movingLineStringTopologyCompatible(segment))
       return {

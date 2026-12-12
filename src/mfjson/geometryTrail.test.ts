@@ -5,6 +5,7 @@ import {
   buildMovingLineStringTrail,
   buildMovingPointPath,
   geometryTrailSampleTimes,
+  MAX_PATH_CURVE_POINTS,
 } from './geometryTrail'
 import { geometryAtTime } from './geometryAtTime'
 import type {
@@ -344,3 +345,62 @@ describe('Time Query window integration', () => {
     },
   )
 })
+
+describe('MovingPoint path fidelity', () => {
+  // A road-like zigzag: every source vertex is a turn the marker passes.
+  const zigzag = (
+    interpolation: GeometryInterpolation,
+    count: number,
+  ): MovingPoint => ({
+    type: 'MovingPoint',
+    interpolation,
+    samples: Array.from({ length: count }, (_, index) => ({
+      time: index * 1000,
+      longitude: 139 + index * 0.0001,
+      latitude: 35 + (index % 2) * 0.0001,
+    })),
+  })
+  const vertices = (segment: MovingPoint) =>
+    segment.samples.map(({ longitude, latitude }) => ({ longitude, latitude }))
+
+  it('follows every source vertex of a long Linear trajectory', () => {
+    const segment = zigzag('Linear', 3000)
+    expect(buildMovingPointPath(segment)).toEqual(vertices(segment))
+  })
+
+  it('keeps every vertex inside a Time Query window', () => {
+    const segment = zigzag('Linear', 3000)
+    const path = buildMovingPointPath(segment, { start: 1500, end: 2_000_500 })
+    expect(path[0]!.longitude).toBeCloseTo(139.00015, 9)
+    expect(path[0]!.latitude).toBeCloseTo(35.00005, 9)
+    expect(path.slice(1, -1)).toEqual(vertices(segment).slice(2, 2001))
+    expect(path).toHaveLength(2001)
+  })
+
+  it.each(['Quadratic', 'Cubic'] as const)(
+    'keeps every vertex of a long %s trajectory within the curve budget',
+    (interpolation) => {
+      const segment = zigzag(interpolation, 3000)
+      const path = buildMovingPointPath(segment)
+      const drawn = new Set(
+        path.map(({ longitude, latitude }) => `${longitude},${latitude}`),
+      )
+      const missing = vertices(segment).filter(
+        ({ longitude, latitude }) => !drawn.has(`${longitude},${latitude}`),
+      )
+      expect(missing).toEqual([])
+      expect(path.length).toBeLessThanOrEqual(3000 + MAX_PATH_CURVE_POINTS)
+    },
+  )
+
+  it('adds curve points between vertices of a short Cubic trajectory', () => {
+    const segment = zigzag('Cubic', 5)
+    const path = buildMovingPointPath(segment)
+    expect(path).toHaveLength(1 + 4 * 4)
+    const geometry = geometryAtTime(segment, 1500)
+    expect(path[6]!.longitude).toBeCloseTo(
+      geometry?.type === 'MovingPoint' ? geometry.position.longitude : NaN,
+    )
+  })
+})
+

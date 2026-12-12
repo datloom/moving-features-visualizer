@@ -220,6 +220,19 @@ describe('Space-Time transformation', () => {
     ).toEqual({ minTime: 2_000, maxTime: 4_000 })
   })
 
+  it('draws a long MovingPoint path through every source sample', () => {
+    const times = Array.from({ length: 3000 }, (_, index) => index * 1000)
+    const [segment] = transformSpaceTimeFeatures(
+      [feature('long', [times])],
+      { minTime: 0, maxTime: times.at(-1)! },
+      600,
+    )[0]!.segments
+    if (segment?.type !== 'MovingPoint') throw new Error('expected MovingPoint')
+    const [path] = segment.paths
+    expect(path!.map(({ time }) => time)).toEqual(times)
+    expect(path![1234]).toMatchObject({ longitude: 1234, latitude: -1234 })
+  })
+
   it('handles degenerate ranges and a single sample', () => {
     const degenerate = { minTime: 2_000, maxTime: 2_000 }
     expect(timestampToVisualHeight(2_000, degenerate, 500)).toBe(0)

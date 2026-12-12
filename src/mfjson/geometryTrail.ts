@@ -7,6 +7,7 @@ import {
 } from './sweptSurface'
 import {
   boundedSelection,
+  clipWindowToSegment,
   DEFAULT_SUBDIVISIONS,
   MAX_GEOMETRY_TRAIL_SNAPSHOTS,
   windowedGeometrySampleTimes,
@@ -15,6 +16,7 @@ import {
 import type {
   MovingLineString,
   MovingPoint,
+  PositionSample,
   TemporalGeometry,
   Timestamp,
 } from './types'
@@ -78,25 +80,94 @@ export const resolveGeometrySampleTimes = (
     ? windowedGeometrySampleTimes(segment, window)
     : geometryTrailSampleTimes(segment)
 
+/**
+ * Most curve points a Quadratic/Cubic MovingPoint path adds between its
+ * source samples. Each one costs a full curve evaluation, so long
+ * trajectories get fewer in-between points; source samples are never
+ * dropped.
+ */
+export const MAX_PATH_CURVE_POINTS = 2048
+
+const toPathSample = (
+  time: Timestamp,
+  { longitude, latitude, height }: Position,
+): PositionSample => ({
+  time,
+  longitude,
+  latitude,
+  ...(height === undefined ? {} : { height }),
+})
+
+/**
+ * The route a MovingPoint's marker travels, as timed positions. Every source
+ * sample inside the (optional) Time Query window is kept, so the line turns
+ * exactly where the marker does: Linear paths are the samples themselves,
+ * and Quadratic/Cubic paths add evaluated curve points between them.
+ * Discrete and Step points have no continuous path.
+ */
+export const buildMovingPointPathSamples = (
+  segment: MovingPoint,
+  window?: TemporalWindow,
+): readonly PositionSample[] => {
+  if (segment.interpolation === 'Discrete' || segment.interpolation === 'Step')
+    return []
+  const { samples } = segment
+  if (samples.length < 2) return []
+  const range = window
+    ? clipWindowToSegment(segment, window)
+    : { start: samples[0]!.time, end: samples.at(-1)!.time }
+  if (!range) return []
+  const { start, end } = range
+
+  const path: PositionSample[] = []
+  const pushEvaluated = (time: Timestamp) => {
+    const evaluated = geometryAtTime(segment, time)
+    if (evaluated?.type === 'MovingPoint')
+      path.push(toPathSample(time, evaluated.position))
+  }
+  const lastTime = () => path.at(-1)?.time ?? Number.NEGATIVE_INFINITY
+
+  let intervals = 0
+  for (let index = 0; index < samples.length - 1; index += 1) {
+    if (samples[index + 1]!.time > start && samples[index]!.time < end)
+      intervals += 1
+  }
+  const curvePoints =
+    segment.interpolation === 'Linear'
+      ? 0
+      : Math.min(
+          DEFAULT_SUBDIVISIONS - 1,
+          Math.floor(MAX_PATH_CURVE_POINTS / Math.max(intervals, 1)),
+        )
+
+  pushEvaluated(start)
+  for (let index = 0; index < samples.length - 1; index += 1) {
+    const from = samples[index]!
+    const to = samples[index + 1]!
+    if (to.time <= start || from.time >= end) continue
+    for (let point = 1; point <= curvePoints; point += 1) {
+      const time =
+        from.time + ((to.time - from.time) * point) / (curvePoints + 1)
+      if (time > lastTime() && time < end) pushEvaluated(time)
+    }
+    if (to.time > lastTime() && to.time < end)
+      path.push(toPathSample(to.time, to))
+  }
+  if (end > lastTime()) pushEvaluated(end)
+  return path
+}
+
 export const buildMovingPointPath = (
   segment: MovingPoint,
   window?: TemporalWindow,
-): readonly Position[] => {
-  if (segment.interpolation === 'Discrete' || segment.interpolation === 'Step')
-    return []
-  return resolveGeometrySampleTimes(segment, window).flatMap((time) => {
-    const evaluated = geometryAtTime(segment, time)
-    if (evaluated?.type !== 'MovingPoint') return []
-    const { longitude, latitude, height } = evaluated.position
-    return [
-      {
-        longitude,
-        latitude,
-        ...(height === undefined ? {} : { height }),
-      },
-    ]
-  })
-}
+): readonly Position[] =>
+  buildMovingPointPathSamples(segment, window).map(
+    ({ longitude, latitude, height }) => ({
+      longitude,
+      latitude,
+      ...(height === undefined ? {} : { height }),
+    }),
+  )
 
 export interface MovingLineStringTrailSnapshot {
   readonly time: Timestamp
