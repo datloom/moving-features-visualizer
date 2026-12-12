@@ -23,6 +23,12 @@ export interface FeatureState {
    * switch), so views rebuild even when Feature IDs repeat across datasets.
    */
   readonly datasetGeneration: number
+  /**
+   * Features left off the map and Space-Time view, in dataset order. Hidden
+   * Features stay in the dataset: they keep their place in the list, the
+   * timeline range and the charts.
+   */
+  readonly hiddenFeatureIds: readonly string[]
 }
 
 export interface FeatureActions {
@@ -31,6 +37,7 @@ export interface FeatureActions {
   restoreFeatures: (
     features: readonly MovingFeature[],
     selectedFeatureId: string | undefined,
+    hiddenFeatureIds?: readonly string[],
   ) => void
   appendFeatures: (features: readonly MovingFeature[]) => void
   appendTemporalData: (
@@ -53,8 +60,10 @@ export interface FeatureActions {
   selectFeature: (featureId: string | undefined) => void
   /** Selects the feature and asks the map to move to it. */
   focusFeature: (featureId: string) => void
-  /** Asks the map to move to the current selection. */
+  /** Asks the map to move to the current selection, showing it if hidden. */
   requestFeatureFocus: () => void
+  /** Shows or hides these Features; unknown IDs are ignored. */
+  setFeaturesVisible: (featureIds: readonly string[], visible: boolean) => void
 }
 
 export type FeatureStore = FeatureState & FeatureActions
@@ -64,7 +73,25 @@ export const initialFeatureState: FeatureState = {
   selectedFeatureId: undefined,
   focusRevision: 0,
   datasetGeneration: 0,
+  hiddenFeatureIds: [],
 }
+
+/** Hidden IDs that belong to `features`, in dataset order. */
+const hiddenInOrder = (
+  features: readonly MovingFeature[],
+  hidden: ReadonlySet<string>,
+): readonly string[] =>
+  hidden.size === 0
+    ? []
+    : features.filter(({ id }) => hidden.has(id)).map(({ id }) => id)
+
+const withoutHidden = (
+  state: FeatureState,
+  featureId: string | undefined,
+): readonly string[] =>
+  featureId !== undefined && state.hiddenFeatureIds.includes(featureId)
+    ? state.hiddenFeatureIds.filter((id) => id !== featureId)
+    : state.hiddenFeatureIds
 
 const geometryFingerprint = (segment: TemporalGeometry): string =>
   JSON.stringify([
@@ -106,8 +133,9 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
       features: [...features],
       selectedFeatureId: features[0]?.id,
       datasetGeneration: state.datasetGeneration + 1,
+      hiddenFeatureIds: [],
     })),
-  restoreFeatures: (features, selectedFeatureId) =>
+  restoreFeatures: (features, selectedFeatureId, hiddenFeatureIds = []) =>
     set((state) => ({
       features: [...features],
       selectedFeatureId:
@@ -116,6 +144,7 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
           ? selectedFeatureId
           : features[0]?.id,
       datasetGeneration: state.datasetGeneration + 1,
+      hiddenFeatureIds: hiddenInOrder(features, new Set(hiddenFeatureIds)),
     })),
   appendFeatures: (features) =>
     set((state) => {
@@ -177,7 +206,20 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
     set((state) => ({
       selectedFeatureId,
       focusRevision: state.focusRevision + 1,
+      hiddenFeatureIds: withoutHidden(state, selectedFeatureId),
     })),
   requestFeatureFocus: () =>
-    set((state) => ({ focusRevision: state.focusRevision + 1 })),
+    set((state) => ({
+      focusRevision: state.focusRevision + 1,
+      hiddenFeatureIds: withoutHidden(state, state.selectedFeatureId),
+    })),
+  setFeaturesVisible: (featureIds, visible) =>
+    set((state) => {
+      const hidden = new Set(state.hiddenFeatureIds)
+      for (const featureId of featureIds) {
+        if (visible) hidden.delete(featureId)
+        else hidden.add(featureId)
+      }
+      return { hiddenFeatureIds: hiddenInOrder(state.features, hidden) }
+    }),
 }))

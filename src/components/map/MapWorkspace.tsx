@@ -38,6 +38,7 @@ export function MapWorkspace({
   readonly selectedFeatureRef: RefObject<HTMLElement | null>
 }) {
   const focusRevision = useFeatureStore((state) => state.focusRevision)
+  const hiddenFeatureIds = useFeatureStore((state) => state.hiddenFeatureIds)
   const [mapMode, setMapMode] = useState<MapMode>('3d')
   const [visualizationMode, setVisualizationMode] =
     useState<VisualizationMode>('map')
@@ -70,6 +71,7 @@ export function MapWorkspace({
         <CesiumMap
           features={features}
           focusRevision={focusRevision}
+          hiddenFeatureIds={hiddenFeatureIds}
           mapMode={mapMode}
           selectedFeatureId={feature.id}
         />
@@ -95,16 +97,24 @@ export function MapWorkspace({
             </button>
           ))}
         </div>
-        <div aria-label="Workspace panels" className="panel-visibility-control" role="group">
+        <div
+          aria-label="Workspace panels"
+          className="panel-visibility-control"
+          role="group"
+        >
           <button
             aria-label={
-              showFeatureExplorer ? 'Hide Feature Explorer' : 'Show Feature Explorer'
+              showFeatureExplorer
+                ? 'Hide Feature Explorer'
+                : 'Show Feature Explorer'
             }
             aria-pressed={showFeatureExplorer}
             className={`map-tool-button ${showFeatureExplorer ? 'is-active' : ''}`}
             onClick={onToggleFeatureExplorer}
             title={
-              showFeatureExplorer ? 'Hide Feature Explorer' : 'Show Feature Explorer'
+              showFeatureExplorer
+                ? 'Hide Feature Explorer'
+                : 'Show Feature Explorer'
             }
             type="button"
           >
@@ -141,7 +151,9 @@ export function MapWorkspace({
               <Icon name="crosshair" />
             </button>
             <button
-              aria-controls={sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined}
+              aria-controls={
+                sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined
+              }
               aria-expanded={sceneLayersOpen}
               aria-label="Scene layers"
               className={`map-tool-button ${sceneLayersOpen ? 'is-active' : ''}`}

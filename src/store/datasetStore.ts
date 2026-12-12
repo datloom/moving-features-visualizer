@@ -28,6 +28,7 @@ export type DatasetSource = 'sample' | 'file' | 'server'
 export interface DatasetSnapshot {
   readonly features: readonly MovingFeature[]
   readonly selectedFeatureId?: string
+  readonly hiddenFeatureIds: readonly string[]
   readonly time: Pick<
     TimeState,
     | 'startTime'
@@ -155,12 +156,14 @@ export const endDatasetLoad = (): void => {
 
 /** Copies the active dataset's state out of the workspace stores. */
 export const captureWorkspaceSnapshot = (): DatasetSnapshot => {
-  const { features, selectedFeatureId } = useFeatureStore.getState()
+  const { features, selectedFeatureId, hiddenFeatureIds } =
+    useFeatureStore.getState()
   const time = useTimeStore.getState()
   const pagination = useFeatureTemporalPaginationStore.getState().features
   return {
     features,
     selectedFeatureId,
+    hiddenFeatureIds,
     time: {
       startTime: time.startTime,
       endTime: time.endTime,
@@ -201,7 +204,11 @@ export const restoreWorkspaceSnapshot = (snapshot: DatasetSnapshot): void => {
   }))
   useFeatureStore
     .getState()
-    .restoreFeatures(snapshot.features, snapshot.selectedFeatureId)
+    .restoreFeatures(
+      snapshot.features,
+      snapshot.selectedFeatureId,
+      snapshot.hiddenFeatureIds,
+    )
 }
 
 export const useDatasetStore = create<DatasetStore>((set, get) => ({

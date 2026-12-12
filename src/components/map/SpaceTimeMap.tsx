@@ -36,6 +36,17 @@ export function SpaceTimeMap({
   const entitiesRef = useRef<readonly Entity[]>([])
   const [imageryFailed, setImageryFailed] = useState(false)
   const features = useFeatureStore((state) => state.features)
+  const hiddenFeatureIds = useFeatureStore((state) => state.hiddenFeatureIds)
+  // The time axis and its scale cover every Feature; only visible ones are
+  // drawn, so showing or hiding one does not rescale the view.
+  const visibleFeatures = useMemo(() => {
+    if (hiddenFeatureIds.length === 0) return features
+    const hidden = new Set(hiddenFeatureIds)
+    return features.filter(({ id }) => !hidden.has(id))
+  }, [features, hiddenFeatureIds])
+  // Visibility the entities were last built for, so a show/hide alone
+  // keeps the camera where the user left it.
+  const renderedHiddenRef = useRef(hiddenFeatureIds)
   const selectedFeatureId = useFeatureStore((state) => state.selectedFeatureId)
   const startTime = useTimeStore((state) => state.startTime)
   const endTime = useTimeStore((state) => state.endTime)
@@ -98,18 +109,24 @@ export function SpaceTimeMap({
     if (!viewer || !temporalExtent) return
     for (const entity of entitiesRef.current) viewer.entities.remove(entity)
 
-    const collection = buildSpaceTimeCesiumEntities(features, temporalExtent, {
-      getCurrentTime: () => useTimeStore.getState().currentTime,
-      selectedFeatureId,
-      tickCount,
-      timeAxisHeight,
-      timeAxisScale: effectiveTimeAxisScale,
-    })
+    const collection = buildSpaceTimeCesiumEntities(
+      visibleFeatures,
+      temporalExtent,
+      {
+        getCurrentTime: () => useTimeStore.getState().currentTime,
+        selectedFeatureId,
+        tickCount,
+        timeAxisHeight,
+        timeAxisScale: effectiveTimeAxisScale,
+      },
+    )
     const entities = collection.entities.map((entity) =>
       viewer.entities.add(entity),
     )
     entitiesRef.current = entities
-    if (entities.length > 0) void viewer.zoomTo(entities)
+    const visibilityChanged = renderedHiddenRef.current !== hiddenFeatureIds
+    renderedHiddenRef.current = hiddenFeatureIds
+    if (entities.length > 0 && !visibilityChanged) void viewer.zoomTo(entities)
 
     return () => {
       if (!viewer.isDestroyed()) {
@@ -119,11 +136,12 @@ export function SpaceTimeMap({
     }
   }, [
     effectiveTimeAxisScale,
-    features,
+    hiddenFeatureIds,
     selectedFeatureId,
     temporalExtent,
     tickCount,
     timeAxisHeight,
+    visibleFeatures,
   ])
 
   if (!temporalExtent) {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { MovingFeature } from '../../mfjson/types'
+import { useFeatureStore } from '../../store/featureStore'
 import { Icon } from '../ui/Icon'
 import { ServerCollectionStatus } from './ServerCollectionStatus'
 
@@ -28,11 +29,22 @@ export function FeatureExplorer({
   collapsed = false,
 }: FeatureExplorerProps) {
   const [query, setQuery] = useState('')
+  const hiddenFeatureIds = useFeatureStore((state) => state.hiddenFeatureIds)
+  const setFeaturesVisible = useFeatureStore(
+    (state) => state.setFeaturesVisible,
+  )
+  const hidden = new Set(hiddenFeatureIds)
   const filteredFeatures = features.filter((feature) =>
     `${feature.id} ${featureLabel(feature)}`
       .toLowerCase()
       .includes(query.toLowerCase()),
   )
+  const filteredIds = filteredFeatures.map(({ id }) => id)
+  const filteredHidden = filteredIds.filter((id) => hidden.has(id)).length
+  const visibleCount = features.filter(({ id }) => !hidden.has(id)).length
+  // With a search, Show/Hide apply to the matching Features only.
+  const scope =
+    query.trim() === '' ? 'all' : `${filteredFeatures.length} matching`
 
   return (
     <aside
@@ -44,7 +56,11 @@ export function FeatureExplorer({
       <header className="panel-heading">
         <div>
           <h2>Feature Explorer</h2>
-          <span>{features.length} moving features</span>
+          <span>
+            {visibleCount === features.length
+              ? `${features.length} moving features`
+              : `${visibleCount} of ${features.length} visible`}
+          </span>
         </div>
         <button
           aria-label="Close feature explorer"
@@ -65,37 +81,75 @@ export function FeatureExplorer({
           value={query}
         />
       </label>
-      <div className="feature-list" role="list">
+      {features.length > 0 ? (
+        <div
+          aria-label="Feature visibility"
+          className="feature-visibility-actions"
+          role="group"
+        >
+          <button
+            disabled={filteredHidden === 0}
+            onClick={() => setFeaturesVisible(filteredIds, true)}
+            type="button"
+          >
+            <Icon name="eye" size={13} />
+            Show {scope}
+          </button>
+          <button
+            disabled={filteredHidden === filteredIds.length}
+            onClick={() => setFeaturesVisible(filteredIds, false)}
+            type="button"
+          >
+            <Icon name="eyeOff" size={13} />
+            Hide {scope}
+          </button>
+        </div>
+      ) : null}
+      <ul className="feature-list">
         {filteredFeatures.map((feature) => {
           const selected = feature.id === selectedFeatureId
+          const visible = !hidden.has(feature.id)
+          const label = featureLabel(feature)
           return (
-            <button
-              aria-label={`Select ${featureLabel(feature)}`}
-              aria-current={selected ? 'true' : undefined}
-              className={`feature-row ${selected ? 'is-selected' : ''}`}
+            <li
+              className={`feature-row-item ${visible ? '' : 'is-hidden'}`}
               key={feature.id}
-              onClick={() => onSelect(feature.id)}
-              role="listitem"
-              type="button"
             >
-              <span className="feature-symbol">
-                <Icon name="crosshair" size={15} />
-              </span>
-              <span className="feature-row-copy">
-                <strong>{featureLabel(feature)}</strong>
-                <small>{feature.id}</small>
-              </span>
-              <span className="feature-samples">
-                {feature.temporalGeometry.segments.reduce(
-                  (count, segment) => count + segment.samples.length,
-                  0,
-                )}
-                <small>samples</small>
-              </span>
-            </button>
+              <button
+                aria-label={`Select ${label}`}
+                aria-current={selected ? 'true' : undefined}
+                className={`feature-row ${selected ? 'is-selected' : ''}`}
+                onClick={() => onSelect(feature.id)}
+                type="button"
+              >
+                <span className="feature-symbol">
+                  <Icon name="crosshair" size={15} />
+                </span>
+                <span className="feature-row-copy">
+                  <strong>{label}</strong>
+                  <small>{feature.id}</small>
+                </span>
+                <span className="feature-samples">
+                  {feature.temporalGeometry.segments.reduce(
+                    (count, segment) => count + segment.samples.length,
+                    0,
+                  )}
+                  <small>samples</small>
+                </span>
+              </button>
+              <button
+                aria-label={`${visible ? 'Hide' : 'Show'} ${label}`}
+                className="feature-visibility-toggle"
+                onClick={() => setFeaturesVisible([feature.id], !visible)}
+                title={visible ? 'Hide on map' : 'Show on map'}
+                type="button"
+              >
+                <Icon name={visible ? 'eye' : 'eyeOff'} size={15} />
+              </button>
+            </li>
           )
         })}
-      </div>
+      </ul>
       {filteredFeatures.length === 0 ? (
         <p className="compact-empty">No matching features.</p>
       ) : null}

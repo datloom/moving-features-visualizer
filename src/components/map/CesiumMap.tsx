@@ -22,6 +22,7 @@ import { attachSceneLayers } from '../../visualization/scene-layers/SceneLayerCo
 const INITIAL_CAMERA = Cartesian3.fromDegrees(0, 20, 20_000_000)
 const OPEN_STREET_MAP_URL = 'https://tile.openstreetmap.org/'
 const EMPTY_FEATURES: readonly MovingFeature[] = []
+const EMPTY_HIDDEN_FEATURE_IDS: readonly string[] = []
 const SCENE_MORPH_DURATION_SECONDS = 0.5
 const FOCUS_FLIGHT_DURATION_SECONDS = 1.2
 
@@ -29,6 +30,8 @@ export type MapMode = '2d' | '3d'
 
 export interface CesiumMapProps {
   readonly features?: readonly MovingFeature[]
+  /** Features to leave off the map; they still count for the time range. */
+  readonly hiddenFeatureIds?: readonly string[]
   readonly selectedFeatureId?: string
   readonly focusRevision?: number
   readonly mapMode?: MapMode
@@ -36,6 +39,7 @@ export interface CesiumMapProps {
 
 export function CesiumMap({
   features = EMPTY_FEATURES,
+  hiddenFeatureIds = EMPTY_HIDDEN_FEATURE_IDS,
   selectedFeatureId,
   focusRevision = 0,
   mapMode = '3d',
@@ -138,9 +142,11 @@ export function CesiumMap({
       seenFeatureIds.add(feature.id)
       return true
     })
+    const hidden = new Set(hiddenFeatureIds)
     const desiredEntityIds = new Set<string>()
     const nextSelection = new Map<string, boolean>()
     for (const feature of uniqueFeatures) {
+      if (hidden.has(feature.id)) continue
       const selected = feature.id === selectedFeatureId
       const selectionChanged =
         renderedSelectionRef.current.get(feature.id) !== selected
@@ -183,11 +189,13 @@ export function CesiumMap({
       const startTime = Math.min(...ranges.map((range) => range.startTime))
       const endTime = Math.max(...ranges.map((range) => range.endTime))
       useTimeStore.getState().setRange(startTime, endTime)
-      if (featureSetChanged) void viewer.zoomTo(entities)
+      // Zoom for a new set of Features, not when one is shown or hidden.
+      if (featureSetChanged && entities.length > 0) void viewer.zoomTo(entities)
     }
   }, [
     datasetGeneration,
     features,
+    hiddenFeatureIds,
     selectedFeatureId,
     queryActive,
     windowStart,
