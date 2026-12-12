@@ -1,0 +1,15 @@
+# Visualizer only: serves the built app with nginx, without MF-API or MobilityDB.
+# Load local MF-JSON files in the browser, or connect to an MF-API server
+# that runs elsewhere (Open Data > Server).
+name: moving-features-visualizer-only
+
+services:
+  visualizer:
+    build:
+      # This Compose file is under ./docker, while the Vite project is one level up.
+      context: ../../../../Downloads/moving-features-visualizer-main 7
+      dockerfile: ../../../../Downloads/moving-features-visualizer-main 7/docker/Dockerfile
+    image: moving-features-visualizer:local
+    ports:
+      - "${VISUALIZER_PORT:-9090}:80"
+    restart: unless-stopped

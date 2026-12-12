@@ -1,150 +1,217 @@
 # STINUUM (Spatio-Temporal continua on Cesium)
 
-STINUUM is a JavaScript library to visualize and analyze moving objects on [Cesium](https://cesiumjs.org).
-STINUUM imports OGC Moving Features JSON data and supports animated maps as well as static maps and a space-time cube for navigating the trajectory of moving objects over space and time. The main characteristics of STINUUM are as follows:
+STINUUM is a web application to visualize and analyze moving objects on
+[Cesium](https://cesium.com/platform/cesiumjs/). It imports OGC Moving Features
+JSON (MF-JSON) data and supports animated maps, static trajectory maps and a
+space-time cube for navigating the movement of objects over space and time.
+The main characteristics of STINUUM are:
 
 - Diverse geometry types to represent movements
 - Multiscale data analysis in space and time
-- Highly accessibility and lightweight deployment
+- High accessibility and lightweight deployment
+
+New to STINUUM? Follow the hands-on tutorial in
+[`docs/TUTORIAL.md`](docs/TUTORIAL.md).
+
+## Features
+
+- **MF-JSON loading**: open a local `.json` / `.mfjson` file (a single
+  Feature or a FeatureCollection) by drag and drop or file selection, or load
+  Moving Feature Collections from an OGC API – Moving Features server.
+  Invalid documents are rejected with a list of validation issues.
+- **Several datasets**: up to 10 datasets are kept at once; switch between
+  them from the header.
+- **Feature Explorer**: search, select and fly to features, and show or hide
+  each feature on the map.
+- **Map**: 3D globe or 2D map, with trajectories and the moving positions at
+  the current time.
+- **Space-Time view**: a space-time cube with time on the vertical axis and an
+  adjustable time axis scale.
+- **Timeline**: play, pause, jump, playback speed from 0.5x to 10000x, and a
+  Time Query to restrict the time window.
+- **Temporal Properties**: Measure charts, Text (categorical) timelines and
+  Image timelines; compare one property across features or several
+  properties of one feature.
+- **Compute Temporal Property** (server data only): ask the MF-API server to
+  derive velocity, acceleration or distance from a temporal geometry.
+- **Scene layers**: show 3D Tiles and CityGML city models together with the
+  moving features.
 
 ## OGC Moving Features Encoding Extension - JSON
 
-The current version of STINUUM supports only the [OGC Moving Features JSON format](https://docs.opengeospatial.org/is/19-045r3/19-045r3.html).
+STINUUM reads the [OGC Moving Features JSON format](https://docs.ogc.org/is/19-045r3/19-045r3.html)
+described in [OGC 19-045r3 Section 7](https://docs.ogc.org/is/19-045r3/19-045r3.html#_moving_features_json_encodings).
 
-The OGC Moving Features JSON format is described in [OGC 19-045r3 Section 7](https://docs.opengeospatial.org/is/19-045r3/19-045r3.html#_moving_features_json_encodings).
-- - -
+- Temporal geometries: MovingPoint, MovingLineString and MovingPolygon, with
+  Discrete, Step (also written Stepwise), Linear, Quadratic and Cubic
+  interpolation.
+- Temporal properties: Measure, Text and Image values.
 
-## Development
+## Quick start
 
-Requires Node.js 22.12 or newer.
+There are three ways to run STINUUM. Choose one.
+
+|                                                                 | What runs                                | Needs                              |
+| --------------------------------------------------------------- | ---------------------------------------- | ---------------------------------- |
+| [A. Docker, visualizer only](#a-docker-visualizer-only)         | The visualizer                           | Docker                             |
+| [B. Docker, full workshop stack](#b-docker-full-workshop-stack) | Visualizer, MF-API server and MobilityDB | Docker and the two prebuilt images |
+| [C. Node.js](#c-nodejs-development-server)                      | Vite development server                  | Node.js 22.13 or newer             |
+
+### A. Docker, visualizer only
+
+Builds the app and serves it with nginx. Use it to open local MF-JSON files,
+or to connect to an MF-API server that runs somewhere else.
 
 ```bash
-npm install
+docker compose -f docker/docker-compose.visualizer.yml up --build -d
+```
+
+Open <http://localhost:9090>. To stop it:
+
+```bash
+docker compose -f docker/docker-compose.visualizer.yml down
+```
+
+### B. Docker, full workshop stack
+
+Runs the visualizer together with an MF-API server
+([pygeoapi](https://pygeoapi.io) with the Moving Features plugin) and a
+MobilityDB database with sample data.
+
+```bash
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+- Visualizer: <http://localhost:9090>
+- MF-API: <http://localhost:5050> (collections:
+  <http://localhost:5050/collections>)
+- MobilityDB: `localhost:25432` (database `mobilitydb`, user and password
+  `docker`)
+
+See [`docker/README.md`](docker/README.md) for prerequisites, logs, port
+overrides and resetting the database.
+
+### C. Node.js development server
+
+Requires Node.js 22.13 or newer (check with `node -v`).
+
+```bash
+npm ci
 npm run dev
 ```
 
-Quality checks:
+Open the URL printed by Vite (usually <http://localhost:5173>).
+
+`npm ci` installs the exact versions in `package-lock.json`. Use
+`npm install` only when you change dependencies.
+
+## Using STINUUM
+
+When the app starts, it shows a small built-in demo dataset
+(_Tokyo field survey_). Use **Open Data** in the header to open your own data:
+
+- **Local File**: drop an MF-JSON file on the dialog or click
+  **Browse files**.
+- **Server**: enter the MF-API base URL (default `http://localhost:5050`),
+  **Connect**, choose a collection and **Load features**. The server must
+  allow cross-origin requests (CORS); the workshop MF-API does.
+
+The [hands-on tutorial](docs/TUTORIAL.md) walks through every panel step by
+step.
+
+### Sample data
+
+`public/samples/` holds sample files. When the app is running they are also
+served at `/samples/<file name>` (for example
+<http://localhost:9090/samples/tokyo-fleet-collection.json>).
+
+| File                                                                          | Content                                                                                                 |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `tokyo-fleet-collection.json`                                                 | FeatureCollection of 5 vehicles around Tokyo Station, 10 minutes, `speed` (Measure) and `status` (Text) |
+| `moving-point-2d-speed.json`                                                  | One 2D MovingPoint with `speed`                                                                         |
+| `moving-point-3d-speed-status.json`                                           | One 3D MovingPoint with `speed` and `status`                                                            |
+| `moving-linestring-3d.json`                                                   | One 3D MovingLineString                                                                                 |
+| `invalid-moving-feature.json`                                                 | A deliberately invalid document, to see the validation messages                                         |
+| `scene-layers/tokyo-route-buildings.gml`                                      | Synthetic CityGML buildings along the route of `tokyo-fleet-collection.json`                            |
+| `scene-layers/tokyo-towers-3dtiles.zip`, `scene-layers/tokyo-towers-3dtiles/` | A small 3D Tiles tileset (ZIP and folder)                                                               |
+
+All sample data is synthetic.
+
+### Browser and network notes
+
+- Use a recent desktop Chrome, Edge, Firefox or Safari with WebGL enabled.
+- The base map is loaded from OpenStreetMap, so the map background needs
+  internet access. Without it the globe is shown plain and a notice appears;
+  everything else keeps working.
+- Uploaded 3D Tiles use a Service Worker, which needs a secure context:
+  open the app as `http://localhost:...` or over HTTPS (see
+  [Scene layers](#scene-layers-3d-tiles-and-citygml)).
+
+## Scene layers (3D Tiles and CityGML)
+
+The map can show 3D city models together with the moving features. Open the
+**Scene layers** button in the map toolbar, then **Add 3D layer**:
+
+- **3D Tiles** (1.0 / 1.1): drop or choose a folder or a ZIP that contains a
+  `tileset.json`, or enter the URL of a tileset served with CORS.
+- **CityGML** (1.0 / 2.0 / 3.0): choose `.gml` / `.xml` files or a ZIP of them.
+  The files are converted in a Web Worker; each object keeps its highest LOD
+  and its attributes. The coordinate system is read from `srsName` and can be
+  overridden (EPSG code or proj4 string) under _Coordinate system_. Built-in
+  definitions: WGS 84, JGD2000/2011 (geographic, plane rectangular I–XIX,
+  UTM), ETRS89 / WGS 84 / NAD83 UTM, DHDN Gauss-Krüger and Web Mercator.
+
+Each layer can be shown or hidden, removed, zoomed to, and given an opacity
+and a height offset. CityGML heights are usually above sea level, so PLATEAU
+data in Japan needs about +35 to +40 m to sit on the WGS 84 ellipsoid. Clicking
+a building or tile feature shows its attributes. The _Moving Features_ row hides
+the trajectories or draws them on top of the buildings (_On top_).
+
+Uploaded tilesets are written to Cache Storage and served by
+`public/scene-layer-sw.js`, which keeps relative and implicit-tiling URIs
+working. The Service Worker needs a secure context (HTTPS or `localhost`).
+Elsewhere the tileset is rewritten to blob URLs, and implicit tiling is then
+unavailable. Layers are not persisted: they disappear on reload.
+
+## Development
+
+| Command                                   | Purpose                                      |
+| ----------------------------------------- | -------------------------------------------- |
+| `npm run dev`                             | Development server with hot reload           |
+| `npm run build`                           | Type check and production build into `dist/` |
+| `npm run preview`                         | Serve the production build locally           |
+| `npm run lint`                            | ESLint (no warnings allowed)                 |
+| `npm run test`                            | Unit and component tests (Vitest)            |
+| `npm run test:watch`                      | Tests in watch mode                          |
+| `npm run format` / `npm run format:check` | Prettier                                     |
+| `npm run test:e2e`                        | Playwright end-to-end tests                  |
+
+Before sending a change, run:
 
 ```bash
 npm run lint
 npm run test
 npm run build
-npm run test:e2e
 ```
 
-The Playwright command requires its Chromium browser to be installed with
-`npx playwright install chromium`.
+Playwright is configured (`playwright.config.ts`, tests in `tests/e2e/`) but
+the repository does not contain end-to-end tests yet. Its browser is
+installed with `npx playwright install chromium`.
 
 ## Architecture
 
-Raw MF-JSON will flow through validation and normalization before it reaches
-visualization adapters. The normalized domain in `src/mfjson` remains
-independent from Cesium and ECharts; those integrations belong under
-`src/visualization`. React components consume application-ready models and a
-single shared time store rather than parsing source documents.
+Raw MF-JSON flows through validation and normalization before it reaches the
+visualization adapters:
 
-This initial phase establishes the toolchain and module boundaries only.
-MF-JSON parsing, visualization adapters, and timeline behavior will be added in
-later focused tasks.
+| Path                | Role                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/mfjson`        | MF-JSON types, validation, parsing, normalization and interpolation. Independent of Cesium and ECharts.  |
+| `src/services`      | Data sources (local files, OGC API – Moving Features client), loading, playback and scene layer loading  |
+| `src/store`         | Application state (Zustand): datasets, features, the shared time store, server collections, scene layers |
+| `src/visualization` | Cesium (map, space-time) and ECharts adapters, scene layer rendering                                     |
+| `src/components`    | React UI: header, Feature Explorer, map workspace, timeline, temporal property charts                    |
+| `public/samples`    | Sample data                                                                                              |
+| `docker`            | Dockerfile, nginx configuration and Compose files                                                        |
 
-# Workshop Docker setup
-
-Place this directory at `moving-features-visualizer/docker/`.
-The Vite/React project stays in the repository root.
-
-Expected repository layout:
-
-```text
-moving-features-visualizer/
-├── src/
-├── public/
-├── package.json
-├── package-lock.json
-├── vite.config.ts
-└── docker/
-    ├── Dockerfile
-    ├── Dockerfile.dockerignore
-    ├── docker-compose.yml
-    ├── nginx.conf
-    └── README.md
-```
-
-## Prerequisite images
-
-The workshop assumes these images have already been pulled:
-
-```bash
-docker pull ghcr.io/taehoonk/pygeoapi-mf-api:latest
-docker pull ghcr.io/taehoonk/pygeoapi-mf-api-mobilitydb:latest
-```
-
-The Compose setup uses the `mf-api.config.yml` already included inside the
-MF-API image, copying it to `/pygeoapi/local.config.yml` before startup.
-
-## Start from the repository root
-
-```bash
-docker compose -f docker/docker-compose.yml up --build -d
-```
-
-Or from inside the `docker` directory:
-
-```bash
-cd docker
-docker compose up --build -d
-```
-
-Open:
-
-- Visualizer: http://localhost:9000
-- MF API: http://localhost:5050
-- MF API collections: http://localhost:5050/collections
-- MobilityDB host port: 25432
-
-## Check status
-
-From the repository root:
-
-```bash
-docker compose -f docker/docker-compose.yml ps
-```
-
-## Logs
-
-```bash
-docker compose -f docker/docker-compose.yml logs -f
-```
-
-For only the API:
-
-```bash
-docker compose -f docker/docker-compose.yml logs -f mf-api
-```
-
-## Stop
-
-```bash
-docker compose -f docker/docker-compose.yml down
-```
-
-## Full database reset
-
-This removes the workshop MobilityDB volume. The database initialization bundled
-with the MobilityDB image runs again on the next start.
-
-```bash
-docker compose -f docker/docker-compose.yml down -v
-docker compose -f docker/docker-compose.yml up --build -d
-```
-
-## Port overrides
-
-Defaults are Visualizer `9000`, MF API `5050`, and MobilityDB `25432`.
-They can be overridden without editing the YAML:
-
-```bash
-VISUALIZER_PORT=9100 MF_API_PORT=5150 docker compose -f docker/docker-compose.yml up --build -d
-```
-
-For the workshop, keep the defaults unless a participant already uses one of
-these ports.
+React components consume normalized models and a single shared time store
+rather than parsing source documents.
