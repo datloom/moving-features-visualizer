@@ -34,7 +34,9 @@ describe('TextPropertyChart', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(() => ({ disconnect: vi.fn(), observe: vi.fn() })),
+      vi.fn(function () {
+        return { disconnect: vi.fn(), observe: vi.fn() }
+      }),
     )
     useTimeStore.setState(initialTimeState)
     useTimeStore.getState().setRange(1_000, 2_000)

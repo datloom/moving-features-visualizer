@@ -43,7 +43,9 @@ describe('MeasurePropertyChart', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(() => ({ disconnect, observe, unobserve: vi.fn() })),
+      vi.fn(function () {
+        return { disconnect, observe, unobserve: vi.fn() }
+      }),
     )
     useTimeStore.setState(initialTimeState)
     useTimeStore.getState().setRange(1_000, 2_000)

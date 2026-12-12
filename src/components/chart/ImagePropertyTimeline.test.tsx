@@ -36,7 +36,7 @@ const stubResizeObserver = () => {
   resizeObserverCallbacks = []
   vi.stubGlobal(
     'ResizeObserver',
-    vi.fn((callback: ResizeObserverCallback) => {
+    vi.fn(function (callback: ResizeObserverCallback) {
       resizeObserverCallbacks.push(callback)
       return {
         disconnect: vi.fn(),
@@ -104,12 +104,14 @@ describe('ImagePropertyTimeline', () => {
     expect(
       screen.queryByRole('button', { name: /^View larger image:/ }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: viewImageName })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: viewImageName }),
+    ).toBeInTheDocument()
     // Every source sample remains represented (as a tick) regardless of
     // thumbnail-preview thinning.
-    expect(screen.getAllByRole('button', { name: /^Jump to camera at/ })).toHaveLength(
-      3,
-    )
+    expect(
+      screen.getAllByRole('button', { name: /^Jump to camera at/ }),
+    ).toHaveLength(3)
   })
 
   it('enables View Image with an accessible label naming the current sample', () => {
@@ -400,8 +402,9 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
           ' UTC',
       ),
     })
-    const trackWidth = (track.querySelector('.image-thumbnail-rail') as HTMLElement)
-      .getBoundingClientRect().width
+    const trackWidth = (
+      track.querySelector('.image-thumbnail-rail') as HTMLElement
+    ).getBoundingClientRect().width
 
     expect(parseFloat(first.style.left)).toBeCloseTo(0, 0)
     expect(parseFloat(last.style.left)).toBeCloseTo(trackWidth || 800, 0)
@@ -470,7 +473,8 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
   it('the current-time cursor keeps moving even while the preview-thumbnail population stays fixed', () => {
     const { track } = renderTimeline({ properties: [bigCamera] })
 
-    const cursor = () => track.querySelector('.image-current-cursor') as HTMLElement
+    const cursor = () =>
+      track.querySelector('.image-current-cursor') as HTMLElement
     act(() => useTimeStore.getState().setCurrentTime(t0))
     const firstLeft = cursor().style.left
 
@@ -493,8 +497,10 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
     fireEvent.click(
       screen.getByRole('button', {
         name: tickName(
-          new Date(targetSample.time).toISOString().slice(0, 19).replace('T', ' ') +
-            ' UTC',
+          new Date(targetSample.time)
+            .toISOString()
+            .slice(0, 19)
+            .replace('T', ' ') + ' UTC',
         ),
       }),
     )

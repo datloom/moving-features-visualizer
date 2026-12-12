@@ -25,23 +25,27 @@ const camera: ImageTemporalProperty = {
 
 const noAnchorRef: RefObject<HTMLElement | null> = { current: null }
 
-let resizeObserverEntries: { callback: ResizeObserverCallback; element: Element }[] =
-  []
+let resizeObserverEntries: {
+  callback: ResizeObserverCallback
+  element: Element
+}[] = []
 
 const stubResizeObserver = () => {
   resizeObserverEntries = []
   vi.stubGlobal(
     'ResizeObserver',
-    vi.fn((callback: ResizeObserverCallback) => ({
-      observe: (element: Element) =>
-        resizeObserverEntries.push({ callback, element }),
-      disconnect: () => {
-        resizeObserverEntries = resizeObserverEntries.filter(
-          (entry) => entry.callback !== callback,
-        )
-      },
-      unobserve: vi.fn(),
-    })),
+    vi.fn(function (callback: ResizeObserverCallback) {
+      return {
+        observe: (element: Element) =>
+          resizeObserverEntries.push({ callback, element }),
+        disconnect: () => {
+          resizeObserverEntries = resizeObserverEntries.filter(
+            (entry) => entry.callback !== callback,
+          )
+        },
+        unobserve: vi.fn(),
+      }
+    }),
   )
 }
 
@@ -58,19 +62,18 @@ const triggerResizeObserver = (element: Element) => {
 /** A fake Selected Feature anchor element with a controllable bounding rect. */
 const makeAnchorElement = (rect: Partial<DOMRect>): HTMLElement => {
   const element = document.createElement('section')
-  element.getBoundingClientRect = () =>
-    ({
-      left: 20,
-      top: 60,
-      right: 300,
-      bottom: 160,
-      width: 280,
-      height: 100,
-      x: 20,
-      y: 60,
-      toJSON: () => ({}),
-      ...rect,
-    })
+  element.getBoundingClientRect = () => ({
+    left: 20,
+    top: 60,
+    right: 300,
+    bottom: 160,
+    width: 280,
+    height: 100,
+    x: 20,
+    y: 60,
+    toJSON: () => ({}),
+    ...rect,
+  })
   return element
 }
 
@@ -203,9 +206,7 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     const anchorElement = makeAnchorElement({ left: 20, bottom: 160 })
     act(() => useImageViewerStore.getState().open('camera', [camera]))
     render(
-      <FloatingImageViewer
-        selectedFeatureRef={{ current: anchorElement }}
-      />,
+      <FloatingImageViewer selectedFeatureRef={{ current: anchorElement }} />,
     )
 
     const dialog = screen.getByRole('dialog')
@@ -217,25 +218,22 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     const anchorElement = makeAnchorElement({ left: 20, bottom: 160 })
     act(() => useImageViewerStore.getState().open('camera', [camera]))
     render(
-      <FloatingImageViewer
-        selectedFeatureRef={{ current: anchorElement }}
-      />,
+      <FloatingImageViewer selectedFeatureRef={{ current: anchorElement }} />,
     )
     const initialTop = parseFloat(screen.getByRole('dialog').style.top)
 
     // Selected Feature grows taller (e.g. server metadata finished loading).
-    anchorElement.getBoundingClientRect = () =>
-      ({
-        left: 20,
-        top: 60,
-        right: 300,
-        bottom: 420,
-        width: 280,
-        height: 360,
-        x: 20,
-        y: 60,
-        toJSON: () => ({}),
-      })
+    anchorElement.getBoundingClientRect = () => ({
+      left: 20,
+      top: 60,
+      right: 300,
+      bottom: 420,
+      width: 280,
+      height: 360,
+      x: 20,
+      y: 60,
+      toJSON: () => ({}),
+    })
     triggerResizeObserver(anchorElement)
 
     const newTop = parseFloat(screen.getByRole('dialog').style.top)
@@ -246,9 +244,7 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     const anchorElement = makeAnchorElement({ left: 20, bottom: 160 })
     act(() => useImageViewerStore.getState().open('camera', [camera]))
     render(
-      <FloatingImageViewer
-        selectedFeatureRef={{ current: anchorElement }}
-      />,
+      <FloatingImageViewer selectedFeatureRef={{ current: anchorElement }} />,
     )
     expect(useImageViewerStore.getState().positionMode).toBe('anchored')
 
@@ -260,7 +256,11 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     // 'pointerdown'-named listener accepts the same way) with real coordinates.
     fireEvent(
       header,
-      new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }),
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        clientX: 100,
+        clientY: 100,
+      }),
     )
     act(() => {
       window.dispatchEvent(
@@ -273,18 +273,17 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     const draggedTop = parseFloat(screen.getByRole('dialog').style.top)
 
     // Selected Feature resizing again must NOT move the manually placed viewer.
-    anchorElement.getBoundingClientRect = () =>
-      ({
-        left: 20,
-        top: 60,
-        right: 300,
-        bottom: 700,
-        width: 280,
-        height: 640,
-        x: 20,
-        y: 60,
-        toJSON: () => ({}),
-      })
+    anchorElement.getBoundingClientRect = () => ({
+      left: 20,
+      top: 60,
+      right: 300,
+      bottom: 700,
+      width: 280,
+      height: 640,
+      x: 20,
+      y: 60,
+      toJSON: () => ({}),
+    })
     triggerResizeObserver(anchorElement)
 
     expect(parseFloat(screen.getByRole('dialog').style.top)).toBe(draggedTop)
@@ -294,9 +293,7 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     const anchorElement = makeAnchorElement({ left: 20, bottom: 160 })
     act(() => useImageViewerStore.getState().open('camera', [camera]))
     render(
-      <FloatingImageViewer
-        selectedFeatureRef={{ current: anchorElement }}
-      />,
+      <FloatingImageViewer selectedFeatureRef={{ current: anchorElement }} />,
     )
 
     const handle = screen
@@ -304,7 +301,11 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
       .querySelector('.image-floating-viewer-resize-handle')!
     fireEvent(
       handle,
-      new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 300 }),
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        clientX: 300,
+        clientY: 300,
+      }),
     )
     act(() => {
       window.dispatchEvent(
@@ -327,9 +328,7 @@ describe('FloatingImageViewer Selected Feature anchoring', () => {
     })
     act(() => useImageViewerStore.getState().open('camera', [camera]))
     render(
-      <FloatingImageViewer
-        selectedFeatureRef={{ current: anchorElement }}
-      />,
+      <FloatingImageViewer selectedFeatureRef={{ current: anchorElement }} />,
     )
 
     const dialog = screen.getByRole('dialog')

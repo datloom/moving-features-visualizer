@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -155,6 +155,7 @@ vi.mock('../../visualization/cesium/adapters', () => ({
 
 import { CesiumMap } from './CesiumMap'
 import type { MovingFeature } from '../../mfjson/types'
+import { useFeatureStore } from '../../store/featureStore'
 import { initialTimeState, useTimeStore } from '../../store/timeStore'
 
 const feature: MovingFeature = {
@@ -184,7 +185,7 @@ describe('CesiumMap', () => {
     resizeObserverCallbacks = []
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn((callback: ResizeObserverCallback) => {
+      vi.fn(function (callback: ResizeObserverCallback) {
         resizeObserverCallbacks.push(callback)
         return {
           disconnect: vi.fn(),
@@ -196,6 +197,7 @@ describe('CesiumMap', () => {
   })
 
   afterEach(() => {
+    cleanup()
     vi.clearAllMocks()
     vi.unstubAllGlobals()
   })
@@ -400,6 +402,52 @@ describe('CesiumMap', () => {
     expect(zoomTo).not.toHaveBeenCalled()
   })
 
+  it('leaves hidden Features off the map without moving the camera', () => {
+    const later = {
+      ...feature,
+      id: 'vehicle-2',
+      temporalGeometry: {
+        segments: [
+          {
+            ...feature.temporalGeometry.segments[0]!,
+            samples: [
+              { time: 300, longitude: 139.7, latitude: 35.6 },
+              { time: 400, longitude: 139.8, latitude: 35.7 },
+            ],
+          },
+        ],
+      },
+    } as MovingFeature
+    const { rerender } = render(
+      <CesiumMap
+        features={[feature, later]}
+        hiddenFeatureIds={['vehicle-2']}
+      />,
+    )
+    expect(add).toHaveBeenCalledOnce()
+    expect(add).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
+    expect(zoomTo).toHaveBeenCalledWith([{ id: 'vehicle-1--geometry--1' }])
+    // The timeline still covers every Feature, hidden ones included.
+    expect(useTimeStore.getState()).toMatchObject({
+      fullStartTime: 100,
+      fullEndTime: 400,
+    })
+
+    add.mockClear()
+    zoomTo.mockClear()
+    rerender(<CesiumMap features={[feature, later]} hiddenFeatureIds={[]} />)
+    expect(add).toHaveBeenCalledWith({ id: 'vehicle-2--geometry--1' })
+    rerender(
+      <CesiumMap
+        features={[feature, later]}
+        hiddenFeatureIds={['vehicle-1', 'vehicle-2']}
+      />,
+    )
+    expect(remove).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
+    expect(remove).toHaveBeenCalledWith({ id: 'vehicle-2--geometry--1' })
+    expect(zoomTo).not.toHaveBeenCalled()
+  })
+
   it('does not create duplicate entities for duplicate Feature IDs', () => {
     render(<CesiumMap features={[feature, { ...feature }]} />)
     expect(add).toHaveBeenCalledTimes(1)
@@ -478,6 +526,21 @@ describe('CesiumMap', () => {
       ],
       { duration: 1.2 },
     )
+  })
+
+  it('rebuilds all entities and zooms when a new dataset reuses Feature IDs', () => {
+    render(<CesiumMap features={[feature]} />)
+    add.mockClear()
+    remove.mockClear()
+    zoomTo.mockClear()
+
+    act(() => {
+      useFeatureStore.getState().replaceFeatures([{ ...feature }])
+    })
+
+    expect(remove).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
+    expect(add).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
+    expect(zoomTo).toHaveBeenCalledWith([{ id: 'vehicle-1--geometry--1' }])
   })
 
   it('does not replay an earlier focus request when the map is remounted', () => {

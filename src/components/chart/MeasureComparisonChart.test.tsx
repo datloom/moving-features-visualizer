@@ -52,11 +52,13 @@ describe('MeasureComparisonChart', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'ResizeObserver',
-      vi.fn(() => ({
-        disconnect: vi.fn(),
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-      })),
+      vi.fn(function () {
+        return {
+          disconnect: vi.fn(),
+          observe: vi.fn(),
+          unobserve: vi.fn(),
+        }
+      }),
     )
     useTimeStore.setState(initialTimeState)
     useTimeStore.getState().setRange(0, 10_000)
