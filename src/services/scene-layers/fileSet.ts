@@ -138,6 +138,7 @@ export const fileSetFromZip = async (zip: Blob): Promise<LocalFileSet> => {
   } catch (error) {
     throw new Error(
       `The ZIP archive could not be read${error instanceof Error ? ` (${error.message})` : ''}.`,
+      { cause: error },
     )
   }
   return fileSetFromEntries(

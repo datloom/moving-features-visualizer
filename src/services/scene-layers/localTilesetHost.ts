@@ -149,6 +149,7 @@ const hostWithServiceWorker = async (
       quota
         ? 'Browser storage quota exceeded while preparing the tileset.'
         : `Could not prepare the tileset files${error instanceof Error ? `: ${error.message}` : '.'}`,
+      { cause: error },
     )
   }
 
