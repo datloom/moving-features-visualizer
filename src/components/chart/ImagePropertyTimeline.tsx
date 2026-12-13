@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { normalizeImageSource } from '../../mfjson/imageSource'
 import type { TemporalWindow } from '../../mfjson/temporalWindow'
@@ -23,6 +17,14 @@ import {
 } from '../../visualization/chart/imageTimelineWindow'
 import { Icon } from '../ui/Icon'
 import { PropertyChartHeader } from './PropertyChartHeader'
+
+/**
+ * Thumbnails in the Temporal Properties panel load one image per pixel slot,
+ * which is slow for large or remote images. They are switched off for now;
+ * the floating viewer (View Image) shows the frames instead. Set this to
+ * `true` to bring the thumbnails back.
+ */
+export const IMAGE_THUMBNAILS_ENABLED = false
 
 const formatTimestamp = (time: number): string =>
   `${new Date(time).toISOString().slice(0, 19).replace('T', ' ')} UTC`
@@ -96,7 +98,11 @@ function ImageTimelineHeaderActions({
 }) {
   const currentTime = useTimeStore((state) => state.currentTime)
   const playbackRate = useTimeStore((state) => state.playbackRate)
-  const currentSample = resolveImageSample(properties, currentTime, playbackRate)
+  const currentSample = resolveImageSample(
+    properties,
+    currentTime,
+    playbackRate,
+  )
 
   return (
     <div className="image-header-actions">
@@ -146,10 +152,13 @@ function ImageThumbnailStrip({
   propertyName,
   samples,
   domain,
+  thumbnails,
 }: {
   readonly propertyName: string
   readonly samples: readonly ImageSample[]
   readonly domain: TemporalWindow
+  /** False keeps the ticks and the cursor but loads no images. */
+  readonly thumbnails: boolean
 }) {
   const currentTime = useTimeStore((state) => state.currentTime)
 
@@ -173,11 +182,16 @@ function ImageThumbnailStrip({
   }, [])
 
   const representativeSamples = useMemo(
-    () => selectRepresentativeSamples(samples, domain, trackWidth),
-    [samples, domain, trackWidth],
+    () =>
+      thumbnails
+        ? selectRepresentativeSamples(samples, domain, trackWidth)
+        : [],
+    [samples, domain, trackWidth, thumbnails],
   )
   const currentSlotIndex =
-    trackWidth > 0 ? slotIndexForTime(currentTime, domain, trackWidth) : undefined
+    trackWidth > 0
+      ? slotIndexForTime(currentTime, domain, trackWidth)
+      : undefined
 
   return (
     <div
@@ -196,8 +210,12 @@ function ImageThumbnailStrip({
               aria-label={`Jump to ${propertyName} at ${formatTimestamp(sample.time)}`}
               className="image-sample-tick"
               key={sample.time}
-              onClick={() => useTimeStore.getState().setCurrentTime(sample.time)}
-              style={{ left: sampleRailPosition(sample.time, domain, trackWidth) }}
+              onClick={() =>
+                useTimeStore.getState().setCurrentTime(sample.time)
+              }
+              style={{
+                left: sampleRailPosition(sample.time, domain, trackWidth),
+              }}
               type="button"
             />
           ))}
@@ -205,7 +223,9 @@ function ImageThumbnailStrip({
             <div
               className="image-thumbnail-slot"
               key={sample.time}
-              style={{ left: sampleRailPosition(sample.time, domain, trackWidth) }}
+              style={{
+                left: sampleRailPosition(sample.time, domain, trackWidth),
+              }}
             >
               <ImageFrame
                 className={`image-frame image-thumbnail ${
@@ -222,8 +242,15 @@ function ImageThumbnailStrip({
           <div
             aria-hidden="true"
             className="image-current-cursor"
-            style={{ left: sampleRailPosition(currentTime, domain, trackWidth) }}
+            style={{
+              left: sampleRailPosition(currentTime, domain, trackWidth),
+            }}
           />
+          {thumbnails ? null : (
+            <p className="image-thumbnails-off">
+              Thumbnails are turned off. Use View Image to see the frames.
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -234,11 +261,14 @@ export function ImagePropertyTimeline({
   propertyName,
   properties,
   featureId,
+  thumbnails = IMAGE_THUMBNAILS_ENABLED,
 }: {
   readonly propertyName: string
   readonly properties: readonly ImageTemporalProperty[]
   /** Identifies which MovingFeature these samples belong to, so the shared floating viewer closes rather than silently re-attributing itself if this changes. */
   readonly featureId: string
+  /** Shows image thumbnails on the track. Defaults to IMAGE_THUMBNAILS_ENABLED. */
+  readonly thumbnails?: boolean
 }) {
   const domainStart = useTimeStore((state) => state.startTime)
   const domainEnd = useTimeStore((state) => state.endTime)
@@ -286,6 +316,7 @@ export function ImagePropertyTimeline({
             domain={domain}
             propertyName={propertyName}
             samples={visibleSamples}
+            thumbnails={thumbnails}
           />
         </div>
       </div>
