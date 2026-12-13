@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { MovingFeature } from '../../mfjson/types'
 import { useFeatureStore } from '../../store/featureStore'
+import { useModelDisplayStore } from '../../store/modelDisplayStore'
 import { useSceneLayerStore } from '../../store/sceneLayerStore'
 import {
   TIME_AXIS_SCALE_VALUES,
@@ -44,6 +45,12 @@ export function MapWorkspace({
     useState<VisualizationMode>('map')
   const [timeAxisScale, setTimeAxisScale] = useState<TimeAxisScale>('auto')
   const [sceneLayersOpen, setSceneLayersOpen] = useState(false)
+  const showModels = useModelDisplayStore((state) => state.showModels)
+  const hasModels = features.some((candidate) =>
+    candidate.temporalGeometry.segments.some(
+      (segment) => segment.type === 'MovingPoint' && segment.model,
+    ),
+  )
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [toolbarWidth, setToolbarWidth] = useState<number>()
   const visibleSceneLayerCount = useSceneLayerStore(
@@ -97,24 +104,16 @@ export function MapWorkspace({
             </button>
           ))}
         </div>
-        <div
-          aria-label="Workspace panels"
-          className="panel-visibility-control"
-          role="group"
-        >
+        <div aria-label="Workspace panels" className="panel-visibility-control" role="group">
           <button
             aria-label={
-              showFeatureExplorer
-                ? 'Hide Feature Explorer'
-                : 'Show Feature Explorer'
+              showFeatureExplorer ? 'Hide Feature Explorer' : 'Show Feature Explorer'
             }
             aria-pressed={showFeatureExplorer}
             className={`map-tool-button ${showFeatureExplorer ? 'is-active' : ''}`}
             onClick={onToggleFeatureExplorer}
             title={
-              showFeatureExplorer
-                ? 'Hide Feature Explorer'
-                : 'Show Feature Explorer'
+              showFeatureExplorer ? 'Hide Feature Explorer' : 'Show Feature Explorer'
             }
             type="button"
           >
@@ -151,9 +150,7 @@ export function MapWorkspace({
               <Icon name="crosshair" />
             </button>
             <button
-              aria-controls={
-                sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined
-              }
+              aria-controls={sceneLayersOpen ? SCENE_LAYERS_PANEL_ID : undefined}
               aria-expanded={sceneLayersOpen}
               aria-label="Scene layers"
               className={`map-tool-button ${sceneLayersOpen ? 'is-active' : ''}`}
@@ -168,6 +165,27 @@ export function MapWorkspace({
                 </span>
               ) : null}
             </button>
+            {hasModels ? (
+              <button
+                aria-label="3D models"
+                aria-pressed={showModels}
+                className={`map-tool-button ${showModels && mapMode === '3d' ? 'is-active' : ''}`}
+                disabled={mapMode === '2d'}
+                onClick={() =>
+                  useModelDisplayStore.getState().setShowModels(!showModels)
+                }
+                title={
+                  mapMode === '2d'
+                    ? '3D models are shown on the 3D map'
+                    : showModels
+                      ? 'Show points instead of 3D models'
+                      : 'Show 3D models'
+                }
+                type="button"
+              >
+                <Icon name="cube" />
+              </button>
+            ) : null}
             <div
               aria-label="Map mode"
               className="map-mode-control"

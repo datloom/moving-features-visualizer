@@ -32,10 +32,13 @@ import {
 import type { TemporalWindow } from '../../mfjson/temporalWindow'
 import type {
   MovingFeature,
+  MovingPointModel,
   PositionSample,
   TemporalGeometry,
   Timestamp,
 } from '../../mfjson/types'
+import type { Bounds3 } from '../../services/gltfBounds'
+import { movingPointModelGraphics } from './movingPointModelGraphics'
 import { CURRENT_OBJECT_COLOR, featureColor } from './style'
 
 export const temporalGeometryStyle = {
@@ -169,6 +172,14 @@ export const geometrySegmentTrajectoryEntityId = (
 ): string =>
   `${geometrySegmentEntityId(featureId, segment, segmentIndex)}--trajectory`
 
+/** The glTF model drawn for a MovingPoint with an MF-JSON `base`. */
+export const geometrySegmentModelEntityId = (
+  featureId: string,
+  segment: TemporalGeometry,
+  segmentIndex: number,
+): string =>
+  `${geometrySegmentEntityId(featureId, segment, segmentIndex)}--model`
+
 export const geometrySegmentPositionEntityId = (
   featureId: string,
   segment: TemporalGeometry,
@@ -242,6 +253,9 @@ export const movingFeatureEntityIds = (
     if (segment.type === 'MovingPoint') {
       return [
         geometrySegmentEntityId(feature.id, segment, index),
+        ...(segment.model
+          ? [geometrySegmentModelEntityId(feature.id, segment, index)]
+          : []),
         ...(segment.interpolation === 'Discrete' ||
         segment.interpolation === 'Step'
           ? resolveGeometrySampleTimes(segment, window).map((time) =>
@@ -310,6 +324,13 @@ export const movingFeatureToEntities = (
     /** Current playback rate, used only to widen the Discrete visual-visibility window (see `discreteVisualWindow.ts`). */
     readonly getPlaybackRate?: () => number
     readonly window?: TemporalWindow
+    /**
+     * Whether a MovingPoint's 3D model (MF-JSON `base`) is drawn in place of
+     * its point right now. Read every frame; without it points are drawn.
+     */
+    readonly showModel?: (model: MovingPointModel) => boolean
+    /** The glTF bounding box of a model, once it is known. */
+    readonly getModelBounds?: (model: MovingPointModel) => Bounds3 | undefined
   } = {},
 ): readonly Entity[] =>
   feature.temporalGeometry.segments.flatMap(
@@ -556,17 +577,34 @@ export const movingFeatureToEntities = (
         ]
       }
 
-      const motionCurvePosition = new CallbackPositionProperty((time) => {
-        if (!time) return undefined
+      const positionAt = (time: Timestamp) => {
         const evaluated = geometryAtVisualTime(
           segment,
-          JulianDate.toDate(time).getTime(),
+          time,
           options.getPlaybackRate?.() ?? 1,
         )
         return evaluated?.type === 'MovingPoint'
           ? coordinateToCartesian3(evaluated.position)
           : undefined
-      }, false)
+      }
+      const motionCurvePosition = new CallbackPositionProperty(
+        (time) =>
+          time ? positionAt(JulianDate.toDate(time).getTime()) : undefined,
+        false,
+      )
+      const { model } = segment
+      const modelGraphics = model
+        ? movingPointModelGraphics({
+            segment,
+            model,
+            selected: options.selected === true,
+            selectedColor: CURRENT_OBJECT_COLOR,
+            isShown: () => options.showModel?.(model) ?? false,
+            getBounds: () => options.getModelBounds?.(model),
+            positionAt,
+            toPosition: coordinateToCartesian3,
+          })
+        : undefined
 
       return [
         new Entity({
@@ -575,6 +613,12 @@ export const movingFeatureToEntities = (
           availability,
           position: motionCurvePosition,
           point: {
+            ...(modelGraphics
+              ? {
+                  distanceDisplayCondition:
+                    modelGraphics.pointDistanceDisplayCondition,
+                }
+              : {}),
             color: CURRENT_OBJECT_COLOR,
             outlineColor: Color.fromCssColorString('#071b1c'),
             outlineWidth: options.selected ? 4 : 3,
@@ -584,6 +628,16 @@ export const movingFeatureToEntities = (
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
         }),
+        ...(modelGraphics
+          ? [
+              new Entity({
+                id: geometrySegmentModelEntityId(feature.id, segment, index),
+                name: feature.id,
+                availability,
+                ...modelGraphics.entity,
+              }),
+            ]
+          : []),
         ...(segment.interpolation === 'Discrete' ||
         segment.interpolation === 'Step'
           ? resolveGeometrySampleTimes(segment, window).flatMap((time) => {

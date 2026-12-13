@@ -10,6 +10,11 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 
 import type { MovingFeature } from '../../mfjson/types'
 import { useFeatureStore } from '../../store/featureStore'
+import {
+  isModelReady,
+  modelBounds,
+  useModelDisplayStore,
+} from '../../store/modelDisplayStore'
 import { useTimeStore } from '../../store/timeStore'
 import {
   getFeatureTimeRange,
@@ -50,6 +55,9 @@ export function CesiumMap({
   const renderedSelectionRef = useRef<Map<string, boolean>>(new Map())
   const renderedFeatureIdsRef = useRef('')
   const previousMapModeRef = useRef(mapMode)
+  // Read every frame by the entities: models only on the 3D map.
+  const mapModeRef = useRef(mapMode)
+  mapModeRef.current = mapMode
   const handledFocusRevisionRef = useRef(focusRevision)
   const [imageryFailed, setImageryFailed] = useState(false)
 
@@ -164,6 +172,11 @@ export function CesiumMap({
         getCurrentTime: () => useTimeStore.getState().currentTime,
         getPlaybackRate: () => useTimeStore.getState().playbackRate,
         window,
+        showModel: (model) =>
+          mapModeRef.current === '3d' &&
+          useModelDisplayStore.getState().showModels &&
+          isModelReady(model.href),
+        getModelBounds: (model) => modelBounds(model.href),
       })) {
         const id = String(entity.id)
         if (!featureEntitiesRef.current.has(id)) {
@@ -171,6 +184,11 @@ export function CesiumMap({
         }
       }
       nextSelection.set(feature.id, selected)
+      for (const segment of feature.temporalGeometry.segments) {
+        if (segment.type === 'MovingPoint' && segment.model) {
+          useModelDisplayStore.getState().checkModel(segment.model.href)
+        }
+      }
     }
     for (const [id, entity] of featureEntitiesRef.current) {
       if (!desiredEntityIds.has(id)) {
