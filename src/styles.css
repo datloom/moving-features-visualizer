@@ -724,6 +724,9 @@ select {
 .map-mode-control,
 .visualization-mode-control {
   display: grid;
+  /* Keep the box as wide as its buttons: the toolbar grid would otherwise
+     stretch it to its widest control and leave an empty dark area. */
+  justify-self: start;
   grid-template-columns: repeat(2, 32px);
   border: 1px solid var(--border);
   background: rgb(9 14 17 / 88%);
@@ -935,9 +938,13 @@ select {
   font-size: 0.62rem;
 }
 .comparison-mode button + button {
-  border-left: 0;
+  /* Overlap the shared edge instead of dropping it, so the selected
+     button always shows its full border. */
+  margin-left: -1px;
 }
 .comparison-mode button[aria-pressed='true'] {
+  position: relative;
+  z-index: 1;
   color: var(--foreground);
   border-color: var(--primary);
   background: rgb(53 212 199 / 10%);
