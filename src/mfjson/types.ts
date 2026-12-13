@@ -17,11 +17,36 @@ export interface PositionSample {
   readonly height?: number
 }
 
+export type Vector3 = readonly [number, number, number]
+
+/** One MF-JSON `orientations` entry, paired with its geometry datetime. */
+export interface ModelOrientationSample {
+  readonly time: Timestamp
+  readonly scales: Vector3
+  /** Degrees about the x, y and z axes, as written (not wrapped to 360). */
+  readonly angles: Vector3
+}
+
+/** The MF-JSON `base` 3D model of a MovingPoint, with its orientations. */
+export interface MovingPointModel {
+  readonly type: 'glTF'
+  /** The URL the model loads from (a GitHub file page becomes its raw URL). */
+  readonly href: string
+  /** `base.href` as written in the data. */
+  readonly sourceHref: string
+  /** Absent when the data has none or they could not be used. */
+  readonly orientations?: readonly ModelOrientationSample[]
+}
+
 export interface MovingPoint {
   readonly id?: string
   readonly type: 'MovingPoint'
   readonly interpolation: GeometryInterpolation
   readonly samples: readonly PositionSample[]
+  /** Drawn in place of the point on the 3D map. */
+  readonly model?: MovingPointModel
+  /** Why the data's `base` or `orientations` were not used, if they were not. */
+  readonly modelIssue?: string
 }
 
 export interface LineStringSample {

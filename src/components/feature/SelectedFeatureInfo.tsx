@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 
 import type { MovingFeature } from '../../mfjson/types'
+import { FeatureModelStatus } from './FeatureModelStatus'
 import { FeatureTemporalDataStatus } from './FeatureTemporalDataStatus'
 
 const formatTime = (timestamp: number) =>
@@ -59,6 +60,7 @@ export function SelectedFeatureInfo({
           </dd>
         </div>
       </dl>
+      <FeatureModelStatus feature={feature} />
       <FeatureTemporalDataStatus featureId={feature.id} />
     </section>
   )

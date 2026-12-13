@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { normalizeGeometryInterpolation } from './geometryInterpolation'
+import { parseMovingPointModel } from './movingPointModel'
 import type {
   MovingPoint,
   MovingLineString,
@@ -26,6 +27,9 @@ const movingPointSchema = z.object({
   datetimes: z.array(z.string()),
   coordinates: z.array(positionSchema),
   interpolation: geometryInterpolationSchema.optional(),
+  // Checked by parseMovingPointModel, which never rejects the feature.
+  base: z.unknown().optional(),
+  orientations: z.unknown().optional(),
 })
 
 const movingLineStringSchema = z.object({
@@ -145,11 +149,19 @@ export const parseTemporalGeometryTrack = (
         },
       )
 
+      const { model, issue } = parseMovingPointModel(
+        geometry.base,
+        geometry.orientations,
+        geometry.datetimes,
+      )
+
       return {
         id: geometry.id,
         type: 'MovingPoint',
         interpolation: geometry.interpolation ?? 'Linear',
         samples,
+        ...(model ? { model } : {}),
+        ...(issue ? { modelIssue: issue } : {}),
       }
     },
   )
