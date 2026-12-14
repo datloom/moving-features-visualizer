@@ -68,4 +68,22 @@ export default defineConfig({
     CESIUM_BASE_URL: JSON.stringify(cesiumBaseUrl),
   },
   plugins: [react(), cesiumAssets()],
+  build: {
+    // Cesium alone is several MB. Keeping it and the other libraries in
+    // their own files lets the browser keep them cached when only the
+    // app's code changes.
+    chunkSizeWarningLimit: 6000,
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('/node_modules/cesium/')) return 'cesium'
+          if (id.includes('/node_modules/@cesium/')) return 'cesium'
+          if (id.includes('/node_modules/echarts/')) return 'echarts'
+          if (id.includes('/node_modules/zrender/')) return 'echarts'
+          return 'vendor'
+        },
+      },
+    },
+  },
 })
