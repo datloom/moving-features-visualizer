@@ -34,6 +34,9 @@ const MUTED = Color.fromCssColorString('#87979f')
 const AXIS = Color.fromCssColorString('#e7ae55')
 const LABEL = Color.fromCssColorString('#e7edef')
 const OUTLINE = Color.fromCssColorString('#090d10')
+const METRES_PER_DEGREE = 111_320
+const AXIS_OFFSET_SHARE_OF_EXTENT = 0.3
+const AXIS_OFFSET_SHARE_OF_HEIGHT = 0.12
 
 export interface SpaceTimeCesiumOptions {
   readonly timeAxisHeight?: number
@@ -187,25 +190,30 @@ export const buildSpaceTimeCesiumEntities = (
     feature.segments.forEach((segment) => {
       const baseId = entityBaseId(feature.id, segment.segmentIndex)
       if (segment.type === 'MovingPoint') {
-        segment.points.forEach((point, index) =>
-          entities.push(
-            new Entity({
-              id: `${baseId}:sample:${index}`,
-              name: feature.id,
-              position: spaceTimeSampleToCartesian(point),
-              point: {
-                color: selected ? AXIS.withAlpha(0.72) : MUTED.withAlpha(0.72),
-                pixelSize: selected ? 7 : 5,
-                outlineColor: OUTLINE,
-                outlineWidth: 1,
-              },
-              properties: {
-                featureId: feature.id,
-                interpolation: segment.interpolation,
-              },
-            }),
-          ),
-        )
+        // Samples are marked only where no path joins them (Discrete, or a
+        // lone sample): on a drawn path the markers would only crowd it.
+        if (!segment.paths.some((path) => path.length >= 2))
+          segment.points.forEach((point, index) =>
+            entities.push(
+              new Entity({
+                id: `${baseId}:sample:${index}`,
+                name: feature.id,
+                position: spaceTimeSampleToCartesian(point),
+                point: {
+                  color: selected
+                    ? AXIS.withAlpha(0.72)
+                    : MUTED.withAlpha(0.72),
+                  pixelSize: selected ? 7 : 5,
+                  outlineColor: OUTLINE,
+                  outlineWidth: 1,
+                },
+                properties: {
+                  featureId: feature.id,
+                  interpolation: segment.interpolation,
+                },
+              }),
+            ),
+          )
         segment.paths.forEach((path, index) => {
           if (path.length < 2) return
           entities.push(
@@ -343,17 +351,21 @@ export const buildSpaceTimeCesiumEntities = (
   const spatialExtent = getSpatialExtent(features)
   if (!spatialExtent)
     return { entities, currentGeometryEntities, currentPositionEntities }
-  const longitudePadding = Math.max(
-    (spatialExtent.maxLongitude - spatialExtent.minLongitude) * 0.08,
+  const visualAxisHeight = scaledTimeAxisHeight(timeAxisHeight, timeAxisScale)
+  // Stand the axis well clear of the data: a share of the data's span, but
+  // never less than a share of the axis height, which dwarfs a small extent.
+  const axisOffset = Math.max(
+    Math.max(
+      spatialExtent.maxLongitude - spatialExtent.minLongitude,
+      spatialExtent.maxLatitude - spatialExtent.minLatitude,
+    ) * AXIS_OFFSET_SHARE_OF_EXTENT,
+    (visualAxisHeight * AXIS_OFFSET_SHARE_OF_HEIGHT) / METRES_PER_DEGREE,
     0.001,
   )
-  const latitudePadding = Math.max(
-    (spatialExtent.maxLatitude - spatialExtent.minLatitude) * 0.08,
-    0.001,
-  )
+  const longitudePadding = axisOffset
+  const latitudePadding = axisOffset
   const axisLongitude = spatialExtent.minLongitude - longitudePadding
   const axisLatitude = spatialExtent.minLatitude - latitudePadding
-  const visualAxisHeight = scaledTimeAxisHeight(timeAxisHeight, timeAxisScale)
   const ticks = generateTimeTicks(
     temporalExtent,
     tickCount,
@@ -374,13 +386,14 @@ export const buildSpaceTimeCesiumEntities = (
       },
     }),
   )
+  const tickLength = axisOffset * 0.12
   ticks.forEach((tick, index) => {
-    const tickLongitude = axisLongitude + longitudePadding * 0.4
+    const tickLongitude = axisLongitude - tickLength
     entities.push(
       new Entity({
         id: `space-time:tick:${index}`,
         position: Cartesian3.fromDegrees(
-          tickLongitude + longitudePadding * 0.15,
+          tickLongitude,
           axisLatitude,
           tick.height,
         ),
@@ -391,9 +404,9 @@ export const buildSpaceTimeCesiumEntities = (
           outlineColor: OUTLINE,
           outlineWidth: 3,
           style: LabelStyle.FILL_AND_OUTLINE,
-          horizontalOrigin: HorizontalOrigin.LEFT,
+          horizontalOrigin: HorizontalOrigin.RIGHT,
           verticalOrigin: VerticalOrigin.CENTER,
-          pixelOffset: new Cartesian2(5, 0),
+          pixelOffset: new Cartesian2(-6, 0),
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
         polyline: {
@@ -406,28 +419,23 @@ export const buildSpaceTimeCesiumEntities = (
         },
       }),
     )
-    if (spatialExtent.maxLongitude !== spatialExtent.minLongitude)
-      entities.push(
-        new Entity({
-          id: `space-time:guide:${index}`,
-          polyline: {
-            positions: [
-              Cartesian3.fromDegrees(
-                spatialExtent.minLongitude,
-                spatialExtent.minLatitude,
-                tick.height,
-              ),
-              Cartesian3.fromDegrees(
-                spatialExtent.maxLongitude,
-                spatialExtent.minLatitude,
-                tick.height,
-              ),
-            ],
-            width: 1,
-            material: MUTED.withAlpha(0.22),
-          },
-        }),
-      )
+    entities.push(
+      new Entity({
+        id: `space-time:guide:${index}`,
+        polyline: {
+          positions: [
+            Cartesian3.fromDegrees(axisLongitude, axisLatitude, tick.height),
+            Cartesian3.fromDegrees(
+              spatialExtent.maxLongitude,
+              axisLatitude,
+              tick.height,
+            ),
+          ],
+          width: 1,
+          material: MUTED.withAlpha(0.22),
+        },
+      }),
+    )
   })
   return { entities, currentGeometryEntities, currentPositionEntities }
 }

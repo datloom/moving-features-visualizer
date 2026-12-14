@@ -103,6 +103,61 @@ describe('Space-Time Cesium adapter', () => {
     ).toHaveLength(3)
   })
 
+  it('marks only lone samples and stands the time axis clear of the data', () => {
+    const result = buildSpaceTimeCesiumEntities(
+      [movingFeature],
+      { minTime: 1_000, maxTime: 3_000 },
+      { tickCount: 3 },
+    )
+    const samples = result.entities.filter(({ id }) => id.includes(':sample:'))
+    // The first segment's two samples form a path; only the second segment's
+    // single sample keeps a marker. Discrete segments, which have no path,
+    // keep theirs too.
+    expect(samples.map(({ id }) => id)).toEqual([
+      'space-time:vehicle%3Aone:segment:1:sample:0',
+    ])
+
+    const discrete = buildSpaceTimeCesiumEntities(
+      [
+        {
+          ...movingFeature,
+          temporalGeometry: {
+            segments: [
+              {
+                ...movingFeature.temporalGeometry.segments[0]!,
+                interpolation: 'Discrete',
+              },
+            ],
+          },
+        },
+      ],
+      { minTime: 1_000, maxTime: 2_000 },
+    )
+    expect(
+      discrete.entities.filter(({ id }) => id.includes(':sample:')),
+    ).toHaveLength(2)
+
+    const axis = result.entities.find(({ id }) => id === 'space-time:axis')
+    const base = Cartographic.fromCartesian(
+      (
+        axis!.polyline!.positions!.getValue(JulianDate.now()) as Cartesian3[]
+      )[0]!,
+    )
+    const span = 0.2 // the data's longitude and latitude span, in degrees
+    expect(139.7 - (base.longitude * 180) / Math.PI).toBeGreaterThanOrEqual(
+      span * 0.3 - 1e-9,
+    )
+    expect(35.6 - (base.latitude * 180) / Math.PI).toBeGreaterThanOrEqual(
+      span * 0.3 - 1e-9,
+    )
+    // Labels sit on the far side of the axis from the data.
+    const tick = result.entities.find(({ id }) => id === 'space-time:tick:0')
+    const label = Cartographic.fromCartesian(
+      tick!.position!.getValue(JulianDate.now())!,
+    )
+    expect(label.longitude).toBeLessThan(base.longitude)
+  })
+
   it('renders MovingPolygon boundary surfaces as translucent-height polygons', () => {
     const polygon: MovingFeature = {
       id: 'storm',
@@ -151,7 +206,8 @@ describe('Space-Time Cesium adapter', () => {
     expect(slices.length).toBeGreaterThan(0)
     expect(
       slices.every(
-        ({ polygon: slice }) => slice?.outline?.getValue(JulianDate.now()) === false,
+        ({ polygon: slice }) =>
+          slice?.outline?.getValue(JulianDate.now()) === false,
       ),
     ).toBe(true)
   })
@@ -538,8 +594,8 @@ describe('Space-Time Cesium adapter', () => {
         { minTime: 0, maxTime: 10 },
         { selectedFeatureId: geometries.id },
       )
-      const lineSlice = result.entities.find(
-        ({ id }) => id.includes(':segment:0:slice:'),
+      const lineSlice = result.entities.find(({ id }) =>
+        id.includes(':segment:0:slice:'),
       )!
       // A source-sample slice must use a plain color material, never a
       // PolylineOutlineMaterialProperty — the rendering role is TRAIL, not
@@ -547,8 +603,8 @@ describe('Space-Time Cesium adapter', () => {
       expect(lineSlice.polyline?.material).not.toBeInstanceOf(
         PolylineOutlineMaterialProperty,
       )
-      const polygonSlice = result.entities.find(
-        ({ id }) => id.includes(':segment:1:slice:'),
+      const polygonSlice = result.entities.find(({ id }) =>
+        id.includes(':segment:1:slice:'),
       )!
       expect(polygonSlice.polygon?.outline?.getValue()).toBe(false)
 
