@@ -23,7 +23,27 @@ const {
   Viewer,
   zoomTo,
 } = vi.hoisted(() => {
-  const add = vi.fn((entity: unknown) => entity)
+  // Like Cesium's EntityCollection: inside one suspendEvents batch, a
+  // remove and an add of the same ID cancel out and the visualizers are
+  // never told, so the map would keep drawing the old entity.
+  let suspended = false
+  const removedWhileSuspended = new Set<string>()
+  const add = vi.fn((entity: { id: string }) => {
+    if (suspended && removedWhileSuspended.has(entity.id)) {
+      throw new Error(`${entity.id} replaced inside one suspended batch`)
+    }
+    return entity
+  })
+  const remove = vi.fn((entity: { id: string }) => {
+    if (suspended) removedWhileSuspended.add(entity.id)
+  })
+  const suspendEvents = vi.fn(() => {
+    suspended = true
+  })
+  const resumeEvents = vi.fn(() => {
+    suspended = false
+    removedWhileSuspended.clear()
+  })
   const detachSceneLayers = vi.fn()
   const attachSceneLayers = vi.fn(() => detachSceneLayers)
   const destroy = vi.fn()
@@ -52,7 +72,6 @@ const {
       return { id: feature.id }
     },
   )
-  const remove = vi.fn()
   const resize = vi.fn()
   const setView = vi.fn()
   const timestampToJulianDate = vi.fn((timestamp: number) => timestamp)
@@ -66,8 +85,8 @@ const {
       entities: {
         add,
         remove,
-        suspendEvents: vi.fn(),
-        resumeEvents: vi.fn(),
+        suspendEvents,
+        resumeEvents,
       },
       flyTo,
       isDestroyed,
@@ -143,16 +162,17 @@ vi.mock('../../visualization/cesium/adapters', () => ({
   movingFeatureToEntities: (
     feature: {
       id: string
-      temporalGeometry: { segments: { id?: string }[] }
+      temporalGeometry: { segments: { id?: string; model?: unknown }[] }
     },
     options: { selected?: boolean },
   ) => {
     movingFeatureToEntity(feature, options)
     return feature.temporalGeometry.segments.flatMap((segment, index) => {
       const id = `${feature.id}--geometry--${segment.id ? encodeURIComponent(segment.id) : index + 1}`
+      const model = segment.model ? [{ id: `${id}--model` }] : []
       return options.selected
-        ? [{ id: `${id}--trajectory` }, { id: `${id}--position` }]
-        : [{ id }]
+        ? [{ id: `${id}--trajectory` }, { id: `${id}--position` }, ...model]
+        : [{ id }, ...model]
     })
   },
   timestampToJulianDate,
@@ -471,6 +491,48 @@ describe('CesiumMap', () => {
     )
     act(() => useTimeStore.getState().setCurrentTime(150))
     expect(movingFeatureToEntity).not.toHaveBeenCalled()
+  })
+
+  it('fits the camera without 3D model entities, which a hidden model would stall', () => {
+    const withModel: MovingFeature = {
+      ...feature,
+      temporalGeometry: {
+        segments: [
+          {
+            ...feature.temporalGeometry.segments[0]!,
+            type: 'MovingPoint',
+            model: { type: 'glTF', href: 'car.glb', sourceHref: 'car.glb' },
+          } as MovingFeature['temporalGeometry']['segments'][number],
+        ],
+      },
+    }
+    const { rerender } = render(
+      <CesiumMap
+        features={[withModel]}
+        focusRevision={0}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(add).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1--model' })
+    expect(zoomTo).toHaveBeenLastCalledWith([
+      { id: 'vehicle-1--geometry--1--trajectory' },
+      { id: 'vehicle-1--geometry--1--position' },
+    ])
+
+    rerender(
+      <CesiumMap
+        features={[withModel]}
+        focusRevision={1}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    expect(flyTo).toHaveBeenLastCalledWith(
+      [
+        { id: 'vehicle-1--geometry--1--trajectory' },
+        { id: 'vehicle-1--geometry--1--position' },
+      ],
+      expect.anything(),
+    )
   })
 
   it('does not create duplicate entities for duplicate Feature IDs', () => {

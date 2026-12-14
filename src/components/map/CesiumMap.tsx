@@ -30,6 +30,15 @@ const EMPTY_HIDDEN_FEATURE_IDS: readonly string[] = []
 const SCENE_MORPH_DURATION_SECONDS = 0.5
 const FOCUS_FLIGHT_DURATION_SECONDS = 1.2
 
+/**
+ * The entities to fit the camera to. 3D model entities are left out: while
+ * a model is hidden (2D map, models off, file not loaded) Cesium never
+ * finishes measuring it, so zoomTo/flyTo would wait forever and the camera
+ * would not move. The point entity at the same place is still included.
+ */
+const cameraTargets = (entities: Iterable<Entity>): Entity[] =>
+  [...entities].filter((entity) => !String(entity.id).endsWith('--model'))
+
 /** What was last drawn for a Feature, to skip unchanged ones. */
 interface RenderedFeature {
   readonly feature: MovingFeature
@@ -164,6 +173,11 @@ export function CesiumMap({
       return true
     })
 
+    // Removals and additions go in two separate batches. Cesium drops a
+    // remove and an add of the same entity ID made in one suspended batch
+    // without telling its visualizers, which then keep drawing the old
+    // entity (e.g. the trajectory from before a Time Query).
+    const pendingAdds = new Map<string, Entity>()
     viewer.entities.suspendEvents()
     try {
       // A new dataset may reuse Feature IDs with different data: start
@@ -215,9 +229,7 @@ export function CesiumMap({
         })) {
           const id = String(entity.id)
           entityIds.push(id)
-          if (!featureEntities.has(id)) {
-            featureEntities.set(id, viewer.entities.add(entity))
-          }
+          if (!featureEntities.has(id)) pendingAdds.set(id, entity)
         }
         if (rendered && !restyled) {
           const kept = new Set(entityIds)
@@ -245,8 +257,18 @@ export function CesiumMap({
     } finally {
       viewer.entities.resumeEvents()
     }
+    if (pendingAdds.size > 0) {
+      viewer.entities.suspendEvents()
+      try {
+        for (const [id, entity] of pendingAdds) {
+          featureEntities.set(id, viewer.entities.add(entity))
+        }
+      } finally {
+        viewer.entities.resumeEvents()
+      }
+    }
 
-    const entities = [...featureEntitiesRef.current.values()]
+    const entities = cameraTargets(featureEntitiesRef.current.values())
     const featureIds = uniqueFeatures.map(({ id }) => id).join('\u0000')
     const featureSetChanged = renderedFeatureIdsRef.current !== featureIds
     renderedFeatureIdsRef.current = featureIds
@@ -293,7 +315,7 @@ export function CesiumMap({
     handledFocusRevisionRef.current = focusRevision
     const viewer = viewerRef.current
     if (!viewer || featureEntitiesRef.current.size === 0) return
-    const renderedEntities = [...featureEntitiesRef.current.values()]
+    const renderedEntities = cameraTargets(featureEntitiesRef.current.values())
     const selectedEntities = selectedFeatureId
       ? renderedEntities.filter((entity) => {
           const entityId = String(entity.id)
