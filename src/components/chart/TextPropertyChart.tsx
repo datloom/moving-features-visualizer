@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { LineChart, ScatterChart } from 'echarts/charts'
 import {
   GridComponent,
@@ -35,13 +35,15 @@ export function TextPropertyChart({
   readonly propertyName: string
   readonly properties: readonly TextTemporalProperty[]
 }) {
+  const titleId = useId()
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ECharts | null>(null)
-  const currentTime = useTimeStore((state) => state.currentTime)
   const startTime = useTimeStore((state) => state.startTime)
   const endTime = useTimeStore((state) => state.endTime)
-  const playbackRate = useTimeStore((state) => state.playbackRate)
-  const currentValue = resolveTextValue(properties, currentTime, playbackRate)
+  // A string: re-renders when the shown value changes, not every tick.
+  const currentValue = useTimeStore((state) =>
+    resolveTextValue(properties, state.currentTime, state.playbackRate),
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -89,11 +91,9 @@ export function TextPropertyChart({
   }, [featureId, propertyName, properties, startTime, endTime])
 
   return (
-    <section
-      aria-labelledby={`text-${propertyName}`}
-      className="measure-chart-panel"
-    >
+    <section aria-labelledby={titleId} className="measure-chart-panel">
       <PropertyChartHeader
+        titleId={titleId}
         properties={[
           {
             name: propertyName,

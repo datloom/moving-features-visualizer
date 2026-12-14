@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { normalizeImageSource } from '../../mfjson/imageSource'
 import type { TemporalWindow } from '../../mfjson/temporalWindow'
@@ -98,11 +106,7 @@ function ImageTimelineHeaderActions({
 }) {
   const currentTime = useTimeStore((state) => state.currentTime)
   const playbackRate = useTimeStore((state) => state.playbackRate)
-  const currentSample = resolveImageSample(
-    properties,
-    currentTime,
-    playbackRate,
-  )
+  const currentSample = resolveImageSample(properties, currentTime, playbackRate)
 
   return (
     <div className="image-header-actions">
@@ -133,6 +137,48 @@ function ImageTimelineHeaderActions({
   )
 }
 
+/** One clickable tick per sample; independent of the current time. */
+const SampleTicks = memo(function SampleTicks({
+  propertyName,
+  samples,
+  domain,
+  trackWidth,
+}: {
+  readonly propertyName: string
+  readonly samples: readonly ImageSample[]
+  readonly domain: TemporalWindow
+  readonly trackWidth: number
+}) {
+  return samples.map((sample) => (
+    <button
+      aria-label={`Jump to ${propertyName} at ${formatTimestamp(sample.time)}`}
+      className="image-sample-tick"
+      key={sample.time}
+      onClick={() => useTimeStore.getState().setCurrentTime(sample.time)}
+      style={{ left: sampleRailPosition(sample.time, domain, trackWidth) }}
+      type="button"
+    />
+  ))
+})
+
+/** The current-time line: the only part of the strip that moves each tick. */
+function CurrentTimeCursor({
+  domain,
+  trackWidth,
+}: {
+  readonly domain: TemporalWindow
+  readonly trackWidth: number
+}) {
+  const currentTime = useTimeStore((state) => state.currentTime)
+  return (
+    <div
+      aria-hidden="true"
+      className="image-current-cursor"
+      style={{ left: sampleRailPosition(currentTime, domain, trackWidth) }}
+    />
+  )
+}
+
 /**
  * The thumbnail track: a FIXED width matching the same active temporal range
  * as the Measure/Text graphs — never `sampleCount * thumbnailWidth` — so an
@@ -160,8 +206,6 @@ function ImageThumbnailStrip({
   /** False keeps the ticks and the cursor but loads no images. */
   readonly thumbnails: boolean
 }) {
-  const currentTime = useTimeStore((state) => state.currentTime)
-
   const containerRef = useRef<HTMLDivElement>(null)
   const [trackWidth, setTrackWidth] = useState(0)
 
@@ -188,10 +232,13 @@ function ImageThumbnailStrip({
         : [],
     [samples, domain, trackWidth, thumbnails],
   )
-  const currentSlotIndex =
+  // Only the slot number: the strip re-renders when the highlighted
+  // thumbnail changes, not on every playback tick.
+  const currentSlotIndex = useTimeStore((state) =>
     trackWidth > 0
-      ? slotIndexForTime(currentTime, domain, trackWidth)
-      : undefined
+      ? slotIndexForTime(state.currentTime, domain, trackWidth)
+      : undefined,
+  )
 
   return (
     <div
@@ -205,27 +252,17 @@ function ImageThumbnailStrip({
         </p>
       ) : (
         <div className="image-thumbnail-rail">
-          {samples.map((sample) => (
-            <button
-              aria-label={`Jump to ${propertyName} at ${formatTimestamp(sample.time)}`}
-              className="image-sample-tick"
-              key={sample.time}
-              onClick={() =>
-                useTimeStore.getState().setCurrentTime(sample.time)
-              }
-              style={{
-                left: sampleRailPosition(sample.time, domain, trackWidth),
-              }}
-              type="button"
-            />
-          ))}
+          <SampleTicks
+            domain={domain}
+            propertyName={propertyName}
+            samples={samples}
+            trackWidth={trackWidth}
+          />
           {representativeSamples.map(({ slotIndex, sample }) => (
             <div
               className="image-thumbnail-slot"
               key={sample.time}
-              style={{
-                left: sampleRailPosition(sample.time, domain, trackWidth),
-              }}
+              style={{ left: sampleRailPosition(sample.time, domain, trackWidth) }}
             >
               <ImageFrame
                 className={`image-frame image-thumbnail ${
@@ -239,13 +276,7 @@ function ImageThumbnailStrip({
               />
             </div>
           ))}
-          <div
-            aria-hidden="true"
-            className="image-current-cursor"
-            style={{
-              left: sampleRailPosition(currentTime, domain, trackWidth),
-            }}
-          />
+          <CurrentTimeCursor domain={domain} trackWidth={trackWidth} />
           {thumbnails ? null : (
             <p className="image-thumbnails-off">
               Thumbnails are turned off. Use View Image to see the frames.
@@ -270,6 +301,7 @@ export function ImagePropertyTimeline({
   /** Shows image thumbnails on the track. Defaults to IMAGE_THUMBNAILS_ENABLED. */
   readonly thumbnails?: boolean
 }) {
+  const titleId = useId()
   const domainStart = useTimeStore((state) => state.startTime)
   const domainEnd = useTimeStore((state) => state.endTime)
 
@@ -298,10 +330,11 @@ export function ImagePropertyTimeline({
 
   return (
     <section
-      aria-labelledby={`image-${propertyName}`}
+      aria-labelledby={titleId}
       className="measure-chart-panel image-timeline-panel"
     >
       <PropertyChartHeader
+        titleId={titleId}
         properties={[{ name: propertyName, type: 'Image', interpolation }]}
         trailing={
           <ImageTimelineHeaderActions

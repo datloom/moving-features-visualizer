@@ -78,6 +78,11 @@ describe('MeasurePropertyChart', () => {
     expect(chart.dispose).toHaveBeenCalled()
   })
 
+  it('names its panel after the property', () => {
+    render(<MeasurePropertyChart property={speed} />)
+    expect(screen.getByRole('region', { name: speed.name })).toBeVisible()
+  })
+
   it('patches only the current-time marker when application time changes', () => {
     render(<MeasurePropertyChart property={speed} />)
     chart.setOption.mockClear()

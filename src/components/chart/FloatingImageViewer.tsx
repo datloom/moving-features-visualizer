@@ -1,5 +1,7 @@
 import {
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -46,13 +48,15 @@ export function FloatingImageViewer({
   const positionMode = useImageViewerStore((state) => state.positionMode)
   const manualPosition = useImageViewerStore((state) => state.manualPosition)
   const size = useImageViewerStore((state) => state.size)
-  const currentTime = useTimeStore((state) => state.currentTime)
-  const playbackRate = useTimeStore((state) => state.playbackRate)
-
   const isOpen = propertyName !== undefined
-  const currentSample = isOpen
-    ? resolveImageSample(properties, currentTime, playbackRate)
-    : undefined
+  // The sample object comes from `properties`, so the selector returns the
+  // same reference until the frame changes: no re-render per tick, and
+  // none at all while the viewer is closed.
+  const currentSample = useTimeStore((state) =>
+    isOpen
+      ? resolveImageSample(properties, state.currentTime, state.playbackRate)
+      : undefined,
+  )
 
   const [anchoredPosition, setAnchoredPosition] = useState<
     ViewerPosition | undefined
@@ -107,6 +111,29 @@ export function FloatingImageViewer({
         )
       : (anchoredPosition ?? defaultViewerPosition(size, viewportSize()))
 
+  // Ends the drag or resize in progress. Also run when the viewer closes or
+  // unmounts mid-gesture, so no window listener outlives it.
+  const stopPointerTrackingRef = useRef<(() => void) | undefined>(undefined)
+  const trackPointer = (handleMove: (event: PointerEvent) => void) => {
+    stopPointerTrackingRef.current?.()
+    const stop = () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      if (stopPointerTrackingRef.current === stop) {
+        stopPointerTrackingRef.current = undefined
+      }
+    }
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    stopPointerTrackingRef.current = stop
+  }
+  useEffect(() => {
+    if (!isOpen) return undefined
+    return () => stopPointerTrackingRef.current?.()
+  }, [isOpen])
+
   const startDrag = (event: ReactPointerEvent<HTMLElement>) => {
     event.preventDefault()
     let last = { x: event.clientX, y: event.clientY }
@@ -123,12 +150,7 @@ export function FloatingImageViewer({
         clampViewerPosition(basis, store.size, viewportSize()),
       )
     }
-    const handleUp = () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', handleUp)
-    }
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', handleUp)
+    trackPointer(handleMove)
   }
 
   const startResize = (event: ReactPointerEvent<HTMLElement>) => {
@@ -147,12 +169,7 @@ export function FloatingImageViewer({
         ),
       )
     }
-    const handleUp = () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', handleUp)
-    }
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', handleUp)
+    trackPointer(handleMove)
   }
 
   if (!isOpen) return null

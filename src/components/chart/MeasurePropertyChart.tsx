@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { LineChart, ScatterChart } from 'echarts/charts'
 import {
   DataZoomComponent,
@@ -33,11 +33,14 @@ export interface MeasurePropertyChartProps {
 }
 
 export function MeasurePropertyChart({ property }: MeasurePropertyChartProps) {
+  const titleId = useId()
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<ECharts | null>(null)
-  const currentTime = useTimeStore((state) => state.currentTime)
-  const playbackRate = useTimeStore((state) => state.playbackRate)
-  const currentValue = resolveMeasureValue(property, currentTime, playbackRate)
+  // A number: re-renders when the shown value changes, not every tick
+  // (Step and Discrete values hold between samples).
+  const currentValue = useTimeStore((state) =>
+    resolveMeasureValue(property, state.currentTime, state.playbackRate),
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -71,11 +74,9 @@ export function MeasurePropertyChart({ property }: MeasurePropertyChartProps) {
   }, [property])
 
   return (
-    <section
-      aria-labelledby={`measure-${property.name}`}
-      className="measure-chart-panel"
-    >
+    <section aria-labelledby={titleId} className="measure-chart-panel">
       <PropertyChartHeader
+        titleId={titleId}
         properties={[
           {
             name: property.name,
