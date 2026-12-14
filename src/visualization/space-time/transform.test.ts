@@ -7,6 +7,7 @@ import type {
 } from '../../mfjson/types'
 import {
   calculateAutoTimeAxisScale,
+  formatTimeAxisScale,
   generateTimeTicks,
   getSpaceTimeGeometryAtTime,
   getSpaceTimePositionAtTime,
@@ -161,6 +162,61 @@ describe('Space-Time transformation', () => {
       latitude: 20,
       visualHeight: 1_600_000,
     })
+  })
+
+  it('shrinks the Auto scale for a small extent, but not below what slices need', () => {
+    // About 490 m across, like one car driving for five minutes in a city.
+    const car: MovingFeature = {
+      ...feature('car', []),
+      temporalGeometry: {
+        segments: [
+          {
+            type: 'MovingPoint',
+            interpolation: 'Linear',
+            samples: [
+              { time: 0, longitude: 139.7, latitude: 35.68 },
+              { time: 300_000, longitude: 139.704, latitude: 35.6828 },
+            ],
+          },
+        ],
+      },
+    }
+    const extent = { minTime: 0, maxTime: 300_000 }
+    // The largest halving that leaves the axis at least twice the span:
+    // 100 km / 64 = 1.56 km, while / 128 = 781 m would be under 980 m.
+    expect(calculateAutoTimeAxisScale([car], extent, 100_000)).toBe(1 / 64)
+    // A feature spread wider than half the axis keeps 1x.
+    expect(
+      calculateAutoTimeAxisScale([feature('wide', [[0, 300_000]])], extent),
+    ).toBe(1)
+
+    // Two Discrete Polygon slices a whole axis apart need 5 km of it: 1/16
+    // (6.25 km) rather than the 1/256 the 100 m extent alone would allow.
+    const ring = (offset: number) => [
+      { longitude: 139.7 + offset, latitude: 35.68 },
+      { longitude: 139.7005 + offset, latitude: 35.68 },
+      { longitude: 139.7005 + offset, latitude: 35.6805 },
+      { longitude: 139.7 + offset, latitude: 35.68 },
+    ]
+    const block: MovingFeature = {
+      ...feature('block', []),
+      temporalGeometry: {
+        segments: [
+          {
+            type: 'MovingPolygon',
+            interpolation: 'Discrete',
+            samples: [
+              { time: 0, rings: [ring(0)] },
+              { time: 300_000, rings: [ring(0.0005)] },
+            ],
+          },
+        ],
+      },
+    }
+    expect(calculateAutoTimeAxisScale([block], extent, 100_000)).toBe(1 / 16)
+
+    expect(formatTimeAxisScale(4)).toBe('4')
+    expect(formatTimeAxisScale(1 / 64)).toBe('1/64')
   })
 
   it('generates evenly spaced ticks including min and max', () => {

@@ -13,6 +13,7 @@ import { buildSpaceTimeCesiumEntities } from '../../visualization/space-time/ces
 import {
   DEFAULT_TIME_AXIS_HEIGHT,
   DEFAULT_TIME_TICK_COUNT,
+  formatTimeAxisScale,
   resolveTemporalExtent,
   resolveTimeAxisScale,
   type TimeAxisScale,
@@ -176,8 +177,8 @@ export function SpaceTimeMap({
         <span>
           Time scale:{' '}
           {timeAxisScale === 'auto'
-            ? `Auto (${effectiveTimeAxisScale}×)`
-            : `${effectiveTimeAxisScale}×`}
+            ? `Auto (${formatTimeAxisScale(effectiveTimeAxisScale)}×)`
+            : `${formatTimeAxisScale(effectiveTimeAxisScale)}×`}
         </span>
       </div>
       {imageryFailed ? (

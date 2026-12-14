@@ -141,6 +141,34 @@ describe('SpaceTimeMap', () => {
     expect(destroy).toHaveBeenCalledOnce()
   })
 
+  it('shrinks the Auto time axis of a small extent', () => {
+    useFeatureStore.getState().replaceFeatures([
+      {
+        ...feature,
+        temporalGeometry: {
+          segments: [
+            {
+              type: 'MovingPoint',
+              interpolation: 'Linear',
+              samples: [
+                { time: 1_000, longitude: 139.7, latitude: 35.68 },
+                { time: 2_000, longitude: 139.704, latitude: 35.6828 },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+    render(<SpaceTimeMap />)
+
+    expect(screen.getByText('Time scale: Auto (1/64×)')).toBeInTheDocument()
+    expect(buildEntities).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ timeAxisScale: 1 / 64 }),
+    )
+  })
+
   it('draws only visible Features on the full time axis', () => {
     const later: MovingFeature = {
       ...feature,

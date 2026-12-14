@@ -27,6 +27,10 @@ export type TimeAxisScale = 'auto' | ManualTimeAxisScale
 const EARTH_RADIUS_METERS = 6_371_008.8
 const AUTO_GEOMETRY_SEPARATION_RATIO = 0.15
 const AUTO_MINIMUM_SLICE_SEPARATION_METERS = 5_000
+// Auto shrinks the time axis of a small extent to about this multiple of the
+// data's ground span, in halving steps down to AUTO_MINIMUM_SCALE.
+const AUTO_HEIGHT_TO_SPAN_RATIO = 2
+const AUTO_MINIMUM_SCALE = 1 / 1_024
 
 export interface TemporalExtent {
   readonly minTime: Timestamp
@@ -195,8 +199,8 @@ export const timestampToVisualHeight = (
   requireFinite(timeAxisScale, 'timeAxisScale')
   if (timeAxisHeight < 0)
     throw new RangeError('timeAxisHeight must not be negative.')
-  if (timeAxisScale < 1)
-    throw new RangeError('timeAxisScale must be at least 1.')
+  if (timeAxisScale <= 0)
+    throw new RangeError('timeAxisScale must be positive.')
   if (extent.minTime > extent.maxTime)
     throw new RangeError('minTime must not exceed maxTime.')
   return extent.minTime === extent.maxTime
@@ -214,8 +218,8 @@ export const scaledTimeAxisHeight = (
   requireFinite(timeAxisScale, 'timeAxisScale')
   if (timeAxisHeight < 0)
     throw new RangeError('timeAxisHeight must not be negative.')
-  if (timeAxisScale < 1)
-    throw new RangeError('timeAxisScale must be at least 1.')
+  if (timeAxisScale <= 0)
+    throw new RangeError('timeAxisScale must be positive.')
   return timeAxisHeight * timeAxisScale
 }
 
@@ -316,18 +320,50 @@ const nextSupportedScale = (minimum: number): ManualTimeAxisScale =>
   TIME_AXIS_SCALE_VALUES.find((scale) => scale >= minimum) ?? 16
 
 /**
+ * The largest halving of the axis (1/2, 1/4, ...) that still leaves the axis
+ * AUTO_HEIGHT_TO_SPAN_RATIO times as tall as the data's ground span, so a
+ * small extent is not drawn as a thin column under a far taller axis.
+ */
+const shrinkScaleForSpan = (
+  features: readonly MovingFeature[],
+  timeAxisHeight: number,
+): number => {
+  const spatialExtent = getSpatialExtent(features)
+  if (!spatialExtent) return 1
+  const span = geometrySizeMeters([
+    {
+      longitude: spatialExtent.minLongitude,
+      latitude: spatialExtent.minLatitude,
+    },
+    {
+      longitude: spatialExtent.maxLongitude,
+      latitude: spatialExtent.maxLatitude,
+    },
+  ])
+  if (!(span > 0)) return 1
+  let scale = 1
+  while (
+    scale / 2 >= AUTO_MINIMUM_SCALE &&
+    timeAxisHeight * (scale / 2) >= span * AUTO_HEIGHT_TO_SPAN_RATIO
+  )
+    scale /= 2
+  return scale
+}
+
+/**
  * Chooses enough vertical separation for the densest rendered LineString or
  * Polygon slices. Geometry size is measured in Earth-centered meters so it is
- * comparable with Cesium height; MovingPoint alone therefore remains at 1x.
+ * comparable with Cesium height. When no slices need more room, a small
+ * extent shrinks the axis below 1x (see shrinkScaleForSpan).
  */
 export const calculateAutoTimeAxisScale = (
   features: readonly MovingFeature[],
   extent: TemporalExtent,
   timeAxisHeight = DEFAULT_TIME_AXIS_HEIGHT,
-): ManualTimeAxisScale => {
+): number => {
   const duration = extent.maxTime - extent.minTime
   if (!(duration > 0) || !(timeAxisHeight > 0)) return 1
-  let requiredScale = 1
+  let requiredScale = 0
   for (const feature of features) {
     for (const segment of feature.temporalGeometry.segments) {
       if (segment.type === 'MovingPoint' || segment.samples.length < 2) continue
@@ -355,15 +391,25 @@ export const calculateAutoTimeAxisScale = (
       requiredScale = Math.max(requiredScale, desiredGap / unscaledGap)
     }
   }
-  return nextSupportedScale(requiredScale)
+  const shrink = shrinkScaleForSpan(features, timeAxisHeight)
+  // Slices that need room take precedence; otherwise shrink, but never
+  // below what the slices still need.
+  if (requiredScale > 1) return nextSupportedScale(requiredScale)
+  let scale = shrink
+  while (scale < 1 && scale < requiredScale) scale *= 2
+  return scale
 }
+
+/** Writes a scale such as 4 as "4", and 1/8 as "1/8". */
+export const formatTimeAxisScale = (scale: number): string =>
+  scale >= 1 ? String(scale) : `1/${Math.round(1 / scale)}`
 
 export const resolveTimeAxisScale = (
   scale: TimeAxisScale,
   features: readonly MovingFeature[],
   extent: TemporalExtent,
   timeAxisHeight = DEFAULT_TIME_AXIS_HEIGHT,
-): ManualTimeAxisScale =>
+): number =>
   scale === 'auto'
     ? calculateAutoTimeAxisScale(features, extent, timeAxisHeight)
     : scale
