@@ -1,3 +1,4 @@
+import { floorTimeIndex } from './sampleTimes'
 import type { Timestamp } from './types'
 
 /**
@@ -114,19 +115,7 @@ export const resolveDiscreteVisualIndex = (
 ): number | undefined => {
   if (timestamps.length === 0) return undefined
 
-  // Largest index with timestamps[index] <= currentTime.
-  let low = 0
-  let high = timestamps.length - 1
-  let floorIndex = -1
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
-    if (timestamps[middle]! <= currentTime) {
-      floorIndex = middle
-      low = middle + 1
-    } else {
-      high = middle - 1
-    }
-  }
+  const floorIndex = floorTimeIndex(timestamps, currentTime)
   if (floorIndex === -1) return undefined
 
   const window = getDiscreteVisualWindow(timestamps, floorIndex, playbackRate)

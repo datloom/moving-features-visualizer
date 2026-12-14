@@ -1,6 +1,7 @@
 import { resolveDiscreteVisualTime } from './discreteVisualWindow'
 import {
-  evaluatePositionMotionCurve,
+  checkMotionCurve,
+  evaluateCheckedMotionCurve,
   resolveMotionCurveInterval,
   type Position,
 } from './motionCurve'
@@ -17,32 +18,143 @@ export type EvaluatedTemporalGeometry =
       readonly rings: readonly (readonly Position[])[]
     }
 
-const evaluatePositionLeaves = (
-  timestamps: readonly Timestamp[],
+/**
+ * What `geometryAtTime` needs from a segment, built once per segment.
+ * Segments are never mutated, so the timestamps, the per-vertex
+ * trajectories and the structure checks are reused on every frame instead
+ * of being rebuilt from all samples on each call.
+ */
+interface PreparedRing {
+  readonly trajectories: readonly (readonly Position[])[]
+  readonly closed: boolean
+}
+
+type PreparedSegment =
+  | {
+      readonly type: 'MovingPoint'
+      readonly times: readonly Timestamp[]
+      readonly trajectory: readonly Position[]
+    }
+  | {
+      readonly type: 'MovingLineString'
+      readonly times: readonly Timestamp[]
+      readonly trajectories: readonly (readonly Position[])[]
+    }
+  | {
+      readonly type: 'MovingPolygon'
+      readonly times: readonly Timestamp[]
+      readonly rings: readonly PreparedRing[]
+    }
+
+const preparedSegments = new WeakMap<TemporalGeometry, PreparedSegment>()
+const segmentTimeCache = new WeakMap<TemporalGeometry, readonly Timestamp[]>()
+
+/** The sample times of a segment, cached per segment. */
+export const segmentTimes = (
+  segment: TemporalGeometry,
+): readonly Timestamp[] => {
+  let times = segmentTimeCache.get(segment)
+  if (!times) {
+    times = segment.samples.map((sample) => sample.time)
+    segmentTimeCache.set(segment, times)
+  }
+  return times
+}
+
+const vertexTrajectories = (
+  times: readonly Timestamp[],
   samples: readonly (readonly Position[])[],
   interpolation: TemporalGeometry['interpolation'],
-  resolved: NonNullable<ReturnType<typeof resolveMotionCurveInterval>>,
-): readonly Position[] | undefined => {
+): readonly (readonly Position[])[] => {
   const first = samples[0]
-  if (!first) return undefined
+  if (!first) return []
   const positionCount = first.length
   if (samples.some((sample) => sample.length !== positionCount)) {
     throw new RangeError(
       'Temporal geometry samples require matching structure.',
     )
   }
-  const evaluated: Position[] = []
-  const trajectory = Array.from({ length: samples.length }, () => first[0]!)
+  const trajectories: Position[][] = []
   for (
     let positionIndex = 0;
     positionIndex < positionCount;
     positionIndex += 1
   ) {
-    for (let sampleIndex = 0; sampleIndex < samples.length; sampleIndex += 1) {
-      trajectory[sampleIndex] = samples[sampleIndex]![positionIndex]!
+    const trajectory = samples.map((sample) => sample[positionIndex]!)
+    checkMotionCurve(times, trajectory, interpolation)
+    trajectories.push(trajectory)
+  }
+  return trajectories
+}
+
+const prepareSegment = (segment: TemporalGeometry): PreparedSegment => {
+  const times = segmentTimes(segment)
+  if (segment.type === 'MovingPoint') {
+    if (segment.samples.length > 0) {
+      checkMotionCurve(times, segment.samples, segment.interpolation)
     }
-    const position = evaluatePositionMotionCurve(
-      timestamps,
+    return { type: 'MovingPoint', times, trajectory: segment.samples }
+  }
+  if (segment.type === 'MovingLineString') {
+    return {
+      type: 'MovingLineString',
+      times,
+      trajectories: vertexTrajectories(
+        times,
+        segment.samples.map((sample) => sample.positions),
+        segment.interpolation,
+      ),
+    }
+  }
+  const ringCount = segment.samples[0]?.rings.length ?? 0
+  if (segment.samples.some((sample) => sample.rings.length !== ringCount)) {
+    throw new RangeError('MovingPolygon samples require matching ring counts.')
+  }
+  const rings: PreparedRing[] = []
+  for (let ringIndex = 0; ringIndex < ringCount; ringIndex += 1) {
+    const sourceRings = segment.samples.map(
+      (sample) => sample.rings[ringIndex]!,
+    )
+    const sourceFirst = sourceRings[0]?.[0]
+    const sourceLast = sourceRings[0]?.at(-1)
+    rings.push({
+      trajectories: vertexTrajectories(
+        times,
+        sourceRings,
+        segment.interpolation,
+      ),
+      closed:
+        sourceFirst !== undefined &&
+        sourceLast !== undefined &&
+        sourceFirst.longitude === sourceLast.longitude &&
+        sourceFirst.latitude === sourceLast.latitude &&
+        sourceFirst.height === sourceLast.height,
+    })
+  }
+  return { type: 'MovingPolygon', times, rings }
+}
+
+const preparedSegment = (segment: TemporalGeometry): PreparedSegment => {
+  let prepared = preparedSegments.get(segment)
+  if (!prepared) {
+    // A segment that fails the checks throws here and is not cached, so
+    // every call keeps reporting the same error.
+    prepared = prepareSegment(segment)
+    preparedSegments.set(segment, prepared)
+  }
+  return prepared
+}
+
+const evaluateTrajectories = (
+  times: readonly Timestamp[],
+  trajectories: readonly (readonly Position[])[],
+  interpolation: TemporalGeometry['interpolation'],
+  resolved: NonNullable<ReturnType<typeof resolveMotionCurveInterval>>,
+): Position[] | undefined => {
+  const evaluated: Position[] = []
+  for (const trajectory of trajectories) {
+    const position = evaluateCheckedMotionCurve(
+      times,
       trajectory,
       interpolation,
       resolved,
@@ -58,56 +170,38 @@ export const geometryAtTime = (
   segment: TemporalGeometry,
   time: Timestamp,
 ): EvaluatedTemporalGeometry | undefined => {
-  const timestamps = segment.samples.map((sample) => sample.time)
-  const resolved = resolveMotionCurveInterval(timestamps, time)
+  const resolved = resolveMotionCurveInterval(segmentTimes(segment), time)
   if (!resolved) return undefined
-  if (segment.type === 'MovingPoint') {
-    const position = evaluatePositionMotionCurve(
-      timestamps,
-      segment.samples,
+  const prepared = preparedSegment(segment)
+  if (prepared.type === 'MovingPoint') {
+    const position = evaluateCheckedMotionCurve(
+      prepared.times,
+      prepared.trajectory,
       segment.interpolation,
       resolved,
     )
     return position ? { type: 'MovingPoint', position } : undefined
   }
-  if (segment.type === 'MovingLineString') {
-    const positions = evaluatePositionLeaves(
-      timestamps,
-      segment.samples.map((sample) => sample.positions),
+  if (prepared.type === 'MovingLineString') {
+    const positions = evaluateTrajectories(
+      prepared.times,
+      prepared.trajectories,
       segment.interpolation,
       resolved,
     )
     return positions ? { type: 'MovingLineString', positions } : undefined
   }
-  const first = segment.samples[0]
-  if (!first) return undefined
-  const ringCount = first.rings.length
-  if (segment.samples.some((sample) => sample.rings.length !== ringCount)) {
-    throw new RangeError('MovingPolygon samples require matching ring counts.')
-  }
+  if (segment.samples.length === 0) return undefined
   const rings: Position[][] = []
-  for (let ringIndex = 0; ringIndex < ringCount; ringIndex += 1) {
-    const sourceRings = segment.samples.map(
-      (sample) => sample.rings[ringIndex]!,
-    )
-    const evaluatedRing = evaluatePositionLeaves(
-      timestamps,
-      sourceRings,
+  for (const preparedRing of prepared.rings) {
+    const ring = evaluateTrajectories(
+      prepared.times,
+      preparedRing.trajectories,
       segment.interpolation,
       resolved,
     )
-    if (!evaluatedRing) return undefined
-    const ring = [...evaluatedRing]
-    const sourceFirst = sourceRings[0]?.[0]
-    const sourceLast = sourceRings[0]?.at(-1)
-    if (
-      sourceFirst &&
-      sourceLast &&
-      sourceFirst.longitude === sourceLast.longitude &&
-      sourceFirst.latitude === sourceLast.latitude &&
-      sourceFirst.height === sourceLast.height &&
-      ring.length > 1
-    ) {
+    if (!ring) return undefined
+    if (preparedRing.closed && ring.length > 1) {
       ring[ring.length - 1] = ring[0]!
     }
     rings.push(ring)
@@ -135,7 +229,7 @@ export const geometryAtVisualTime = (
   if (segment.interpolation !== 'Discrete') return geometryAtTime(segment, time)
 
   const visualTime = resolveDiscreteVisualTime(
-    segment.samples.map((sample) => sample.time),
+    segmentTimes(segment),
     time,
     playbackRate,
   )

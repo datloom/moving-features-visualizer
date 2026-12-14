@@ -49,7 +49,24 @@ const ringVertexCount = (ring: readonly Position[]): number =>
     : ring.length
 
 /** Checks the exact vertex correspondence required by geometryAtTime(). */
+const movingPolygonTopologyCompatibleCache = new WeakMap<
+  MovingPolygon,
+  boolean
+>()
+
+/** Cached per segment: segments are never mutated and this runs every frame. */
 export const movingPolygonTopologyCompatible = (
+  segment: MovingPolygon,
+): boolean => {
+  let compatible = movingPolygonTopologyCompatibleCache.get(segment)
+  if (compatible === undefined) {
+    compatible = checkMovingPolygonTopologyCompatible(segment)
+    movingPolygonTopologyCompatibleCache.set(segment, compatible)
+  }
+  return compatible
+}
+
+const checkMovingPolygonTopologyCompatible = (
   segment: MovingPolygon,
 ): boolean => {
   const first = segment.samples[0]

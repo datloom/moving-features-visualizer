@@ -1,4 +1,5 @@
 import { resolveDiscreteVisualIndex } from '../../mfjson/discreteVisualWindow'
+import { floorTimeIndex, sampleTimes } from '../../mfjson/sampleTimes'
 import type { TemporalWindow } from '../../mfjson/temporalWindow'
 import type { ImageTemporalProperty, Timestamp } from '../../mfjson/types'
 
@@ -36,25 +37,18 @@ export const resolveImageSample = (
   for (const property of properties) {
     if (property.interpolation === 'Discrete') {
       const index = resolveDiscreteVisualIndex(
-        property.samples.map((sample) => sample.time),
+        sampleTimes(property.samples),
         currentTime,
         playbackRate,
       )
       if (index !== undefined) return property.samples[index]
       continue
     }
-    const exact = property.samples.find(
-      (sample) => sample.time === currentTime,
-    )
-    if (exact) return exact
-    const first = property.samples[0]
+    // The last sample at or before the current time, within the samples.
     const last = property.samples.at(-1)
-    if (!first || !last || currentTime < first.time || currentTime > last.time)
-      continue
-    for (let index = property.samples.length - 1; index >= 0; index -= 1) {
-      const sample = property.samples[index]!
-      if (sample.time <= currentTime) return sample
-    }
+    if (!last || currentTime > last.time) continue
+    const index = floorTimeIndex(sampleTimes(property.samples), currentTime)
+    if (index >= 0) return property.samples[index]
   }
   return undefined
 }

@@ -174,7 +174,24 @@ export interface MovingLineStringTrailSnapshot {
   readonly positions: readonly Position[]
 }
 
+const movingLineStringTopologyCompatibleCache = new WeakMap<
+  MovingLineString,
+  boolean
+>()
+
+/** Cached per segment: segments are never mutated and this runs every frame. */
 export const movingLineStringTopologyCompatible = (
+  segment: MovingLineString,
+): boolean => {
+  let compatible = movingLineStringTopologyCompatibleCache.get(segment)
+  if (compatible === undefined) {
+    compatible = checkMovingLineStringTopologyCompatible(segment)
+    movingLineStringTopologyCompatibleCache.set(segment, compatible)
+  }
+  return compatible
+}
+
+const checkMovingLineStringTopologyCompatible = (
   segment: MovingLineString,
 ): boolean => {
   const first = segment.samples[0]

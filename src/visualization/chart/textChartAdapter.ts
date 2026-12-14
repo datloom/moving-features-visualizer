@@ -1,6 +1,7 @@
 import type { EChartsOption, SeriesOption } from 'echarts'
 
 import { resolveDiscreteVisualIndex } from '../../mfjson/discreteVisualWindow'
+import { floorTimeIndex, sampleTimes } from '../../mfjson/sampleTimes'
 import type { TextTemporalProperty } from '../../mfjson/types'
 import {
   PROPERTY_COMPARISON_CATEGORY_LABEL,
@@ -53,23 +54,18 @@ export const resolveTextValue = (
   for (const property of properties) {
     if (property.interpolation === 'Discrete') {
       const index = resolveDiscreteVisualIndex(
-        property.samples.map((sample) => sample.time),
+        sampleTimes(property.samples),
         currentTime,
         playbackRate,
       )
       if (index !== undefined) return property.samples[index]!.value
       continue
     }
-    const exact = property.samples.find((sample) => sample.time === currentTime)
-    if (exact) return exact.value
-    const first = property.samples[0]
+    // The last sample at or before the current time, within the samples.
     const last = property.samples.at(-1)
-    if (!first || !last || currentTime < first.time || currentTime > last.time)
-      continue
-    for (let index = property.samples.length - 1; index >= 0; index -= 1) {
-      const sample = property.samples[index]!
-      if (sample.time <= currentTime) return sample.value
-    }
+    if (!last || currentTime > last.time) continue
+    const index = floorTimeIndex(sampleTimes(property.samples), currentTime)
+    if (index >= 0) return property.samples[index]!.value
   }
   return undefined
 }

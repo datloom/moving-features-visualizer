@@ -1,6 +1,7 @@
 import type { EChartsOption, SeriesOption } from 'echarts'
 
 import { resolveDiscreteVisualIndex } from '../../mfjson/discreteVisualWindow'
+import { floorTimeIndex, sampleTimes } from '../../mfjson/sampleTimes'
 import {
   evaluateMeasureRegression,
   getMeasureRegressionModel,
@@ -164,19 +165,19 @@ export const resolveMeasureValue = (
   }
   if (property.interpolation === 'Discrete') {
     const index = resolveDiscreteVisualIndex(
-      samples.map((sample) => sample.time),
+      sampleTimes(samples),
       currentTime,
       playbackRate,
     )
     return index === undefined ? undefined : samples[index]!.value
   }
-  const exact = samples.find((sample) => sample.time === currentTime)
-  if (exact) return exact.value
+  const floor = floorTimeIndex(sampleTimes(samples), currentTime)
+  if (floor < 0) return undefined
+  if (samples[floor]!.time === currentTime) return samples[floor]!.value
+  const nextIndex = floor + 1
+  if (nextIndex >= samples.length) return undefined
 
-  const nextIndex = samples.findIndex((sample) => sample.time > currentTime)
-  if (nextIndex <= 0) return undefined
-
-  const previous = samples[nextIndex - 1]!
+  const previous = samples[floor]!
   if (property.interpolation === 'Step') return previous.value
 
   const next = samples[nextIndex]!

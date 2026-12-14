@@ -73,17 +73,37 @@ const requireCompatiblePositions = (positions: readonly Position[]): void => {
   }
 }
 
-const quadraticComponent = (
+type ComponentKey = 'longitude' | 'latitude' | 'height'
+
+/**
+ * Start velocity of every interval of a Quadratic curve, one array per
+ * component. Each velocity depends on the previous one, so computing it
+ * on demand walks from the first interval; caching it per positions array
+ * makes each evaluation O(1) instead of O(interval index).
+ */
+const quadraticVelocityCache = new WeakMap<
+  readonly Position[],
+  Map<ComponentKey, Float64Array>
+>()
+
+const quadraticVelocities = (
   positions: readonly Position[],
   timestamps: readonly Timestamp[],
-  intervalIndex: number,
-  elapsed: number,
-  key: 'longitude' | 'latitude' | 'height',
-): number => {
+  key: ComponentKey,
+): Float64Array => {
+  let byKey = quadraticVelocityCache.get(positions)
+  if (!byKey) {
+    byKey = new Map()
+    quadraticVelocityCache.set(positions, byKey)
+  }
+  const cached = byKey.get(key)
+  if (cached && cached.length === positions.length - 1) return cached
+  const velocities = new Float64Array(Math.max(positions.length - 1, 0))
   let velocity =
     (component(positions[1]!, key) - component(positions[0]!, key)) /
     (timestamps[1]! - timestamps[0]!)
-  for (let index = 0; index < intervalIndex; index += 1) {
+  for (let index = 0; index < velocities.length; index += 1) {
+    velocities[index] = velocity
     const duration = timestamps[index + 1]! - timestamps[index]!
     velocity =
       (2 *
@@ -92,6 +112,20 @@ const quadraticComponent = (
         duration -
       velocity
   }
+  byKey.set(key, velocities)
+  return velocities
+}
+
+const quadraticComponent = (
+  positions: readonly Position[],
+  timestamps: readonly Timestamp[],
+  intervalIndex: number,
+  elapsed: number,
+  key: ComponentKey,
+): number => {
+  const velocity = quadraticVelocities(positions, timestamps, key)[
+    intervalIndex
+  ]!
   const start = component(positions[intervalIndex]!, key)
   const end = component(positions[intervalIndex + 1]!, key)
   const duration = timestamps[intervalIndex + 1]! - timestamps[intervalIndex]!
@@ -126,12 +160,16 @@ const cubicComponent = (
   )
 }
 
-export const evaluatePositionMotionCurve = (
+/**
+ * Throws when `positions` cannot form a motion curve for `timestamps`.
+ * Callers that evaluate the same arrays many times run this once and then
+ * use `evaluateCheckedMotionCurve`.
+ */
+export const checkMotionCurve = (
   timestamps: readonly Timestamp[],
   positions: readonly Position[],
   interpolation: GeometryInterpolation,
-  resolved: MotionCurveInterval,
-): Position | undefined => {
+): void => {
   if (timestamps.length !== positions.length || positions.length === 0) {
     throw new RangeError('MotionCurve timestamps and positions must align.')
   }
@@ -141,6 +179,30 @@ export const evaluatePositionMotionCurve = (
     )
   }
   requireCompatiblePositions(positions)
+}
+
+export const evaluatePositionMotionCurve = (
+  timestamps: readonly Timestamp[],
+  positions: readonly Position[],
+  interpolation: GeometryInterpolation,
+  resolved: MotionCurveInterval,
+): Position | undefined => {
+  checkMotionCurve(timestamps, positions, interpolation)
+  return evaluateCheckedMotionCurve(
+    timestamps,
+    positions,
+    interpolation,
+    resolved,
+  )
+}
+
+/** `evaluatePositionMotionCurve` for arrays already passed through `checkMotionCurve`. */
+export const evaluateCheckedMotionCurve = (
+  timestamps: readonly Timestamp[],
+  positions: readonly Position[],
+  interpolation: GeometryInterpolation,
+  resolved: MotionCurveInterval,
+): Position | undefined => {
   if (resolved.exactIndex !== undefined) return positions[resolved.exactIndex]
   const intervalIndex = resolved.intervalIndex
   const elapsed = resolved.elapsed

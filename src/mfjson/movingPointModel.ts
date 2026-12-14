@@ -116,6 +116,23 @@ const lerpVector = (from: Vector3, to: Vector3, ratio: number): Vector3 => [
   from[2] + (to[2] - from[2]) * ratio,
 ]
 
+const orientationTimeCache = new WeakMap<
+  readonly ModelOrientationSample[],
+  readonly Timestamp[]
+>()
+
+/** Sample times, cached per orientations array: this runs every frame. */
+const orientationTimes = (
+  samples: readonly ModelOrientationSample[],
+): readonly Timestamp[] => {
+  let times = orientationTimeCache.get(samples)
+  if (!times) {
+    times = samples.map((sample) => sample.time)
+    orientationTimeCache.set(samples, times)
+  }
+  return times
+}
+
 /**
  * The model's orientation at `time`. Linear, Quadratic and Cubic motion
  * interpolate linearly between samples; Step and Discrete hold the last
@@ -129,10 +146,7 @@ export const modelOrientationAtTime = (
 ): ModelOrientation | undefined => {
   const samples = model.orientations
   if (!samples || samples.length === 0) return undefined
-  const resolved = resolveMotionCurveInterval(
-    samples.map((sample) => sample.time),
-    time,
-  )
+  const resolved = resolveMotionCurveInterval(orientationTimes(samples), time)
   if (!resolved) return undefined
   if (resolved.exactIndex !== undefined) {
     const { scales, angles } = samples[resolved.exactIndex]!
