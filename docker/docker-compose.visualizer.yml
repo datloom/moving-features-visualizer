@@ -7,8 +7,8 @@ services:
   visualizer:
     build:
       # This Compose file is under ./docker, while the Vite project is one level up.
-      context: ../../../../Downloads/moving-features-visualizer-main 7
-      dockerfile: ../../../../Downloads/moving-features-visualizer-main 7/docker/Dockerfile
+      context: ..
+      dockerfile: docker/Dockerfile
     image: moving-features-visualizer:local
     ports:
       - "${VISUALIZER_PORT:-9090}:80"

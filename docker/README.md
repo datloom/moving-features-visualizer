@@ -6,7 +6,7 @@ root; the Compose files build the app from the parent directory.
 | Compose file                    | Services                             | Use it for                                                                                    |
 | ------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `docker-compose.visualizer.yml` | `visualizer`                         | Visualizer only: open local MF-JSON files, or connect to an MF-API server that runs elsewhere |
-| `../../../../Downloads/moving-features-visualizer-main 7/docker/docker-compose.yml`            | `visualizer`, `mf-api`, `mobilitydb` | Workshop stack: the visualizer with an MF-API server and a MobilityDB database                |
+| `docker-compose.yml`            | `visualizer`, `mf-api`, `mobilitydb` | Workshop stack: the visualizer with an MF-API server and a MobilityDB database                |
 
 Files in this directory:
 
@@ -98,7 +98,7 @@ docker pull ghcr.io/taehoonk/pygeoapi-mf-api-mobilitydb:latest
 
 On Apple silicon Macs, if a pull or start fails with a platform or
 "no matching manifest" error, uncomment the `platform: linux/amd64` lines in
-`../../../../Downloads/moving-features-visualizer-main 7/docker/docker-compose.yml`.
+`docker-compose.yml`.
 
 ### Start
 

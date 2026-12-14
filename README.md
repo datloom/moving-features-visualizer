@@ -24,7 +24,8 @@ New to STINUUM? Follow the hands-on tutorial in
 - **Feature Explorer**: search, select and fly to features, and show or hide
   each feature on the map.
 - **Map**: 3D globe or 2D map, with trajectories and the moving positions at
-  the current time.
+  the current time. A MovingPoint with a glTF `base` model is drawn as that
+  model on the 3D globe (see [3D models](#3d-models-base-and-orientations)).
 - **Space-Time view**: a space-time cube with time on the vertical axis and an
   adjustable time axis scale.
 - **Timeline**: play, pause, jump, playback speed from 0.5x to 10000x, and a
@@ -46,6 +47,7 @@ described in [OGC 19-045r3 Section 7](https://docs.ogc.org/is/19-045r3/19-045r3.
   Discrete, Step (also written Stepwise), Linear, Quadratic and Cubic
   interpolation.
 - Temporal properties: Measure, Text and Image values.
+- 3D models of MovingPoints: `base` (glTF) and `orientations`.
 
 ## Quick start
 
@@ -146,6 +148,53 @@ All sample data is synthetic.
 - Uploaded 3D Tiles use a Service Worker, which needs a secure context:
   open the app as `http://localhost:...` or over HTTPS (see
   [Scene layers](#scene-layers-3d-tiles-and-citygml)).
+
+## 3D models (base and orientations)
+
+A MovingPoint can carry a 3D model in MF-JSON:
+
+```json
+"temporalGeometry": {
+  "type": "MovingPoint",
+  "datetimes": ["2026-03-02T00:00:00Z", "2026-03-02T00:00:04Z"],
+  "coordinates": [[139.7683, 35.6720], [139.7680, 35.6721]],
+  "base": { "type": "glTF", "href": "https://example.com/models/car.glb" },
+  "orientations": [
+    { "scales": [4.4, 4.4, 4.4], "angles": [0, 0, 140.2] },
+    { "scales": [4.4, 4.4, 4.4], "angles": [0, 0, 54.8] }
+  ]
+}
+```
+
+On the 3D globe the model replaces the point; on the 2D map, in the
+Space-Time view and from more than 10 km away the point is shown. The
+**3D models** button (cube) in the map toolbar switches between models and
+points. The Selected Feature panel shows the model file and whether it
+loaded.
+
+How the data is read, following OGC 19-045r3:
+
+- The model is fitted into a 1 m box (-0.5 to 0.5) keeping its proportions,
+  then `scales` give its size in meters. It is centered on the point, with
+  its bottom on the point's height.
+- The model frame has +X forward, +Y left and +Z up; glTF files (+Y up, +Z
+  forward) are turned into it automatically, so no extra rotation is needed
+  for them. `angles` are roll (x), pitch (y) and yaw (z) in degrees, applied
+  in that order in the local east-north-up frame: yaw 0 faces east and 90
+  faces north.
+- `orientations` need one entry per datetime. Between datetimes they are
+  interpolated linearly (held for Step and Discrete motion), as written:
+  angles counted past 360 keep turning the same way.
+- Without `orientations` the model faces its direction of travel at its own
+  size.
+- The app ships one model to use: `models/ToyCar-no-fabric.glb`, the
+  Khronos Toy Car (CC0) without its cloth (see
+  [public/models/README.md](public/models/README.md)). A relative `href`
+  like this is resolved against the page.
+- `href` must be reachable from the browser with CORS. A GitHub file page
+  (`github.com/.../blob/...`) is turned into its raw file URL. Only glTF
+  (`.gltf`, `.glb`) is supported. If the model cannot be loaded, or `base`
+  is not usable, the point is shown and the panel says why.
 
 ## Scene layers (3D Tiles and CityGML)
 
