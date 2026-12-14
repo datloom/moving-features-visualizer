@@ -44,9 +44,9 @@ export function SpaceTimeMap({
     const hidden = new Set(hiddenFeatureIds)
     return features.filter(({ id }) => !hidden.has(id))
   }, [features, hiddenFeatureIds])
-  // Visibility the entities were last built for, so a show/hide alone
-  // keeps the camera where the user left it.
-  const renderedHiddenRef = useRef(hiddenFeatureIds)
+  // The view the camera was last fitted to. Selecting, showing or hiding a
+  // Feature keeps the camera where the user left it.
+  const fittedViewRef = useRef('')
   const selectedFeatureId = useFeatureStore((state) => state.selectedFeatureId)
   const startTime = useTimeStore((state) => state.startTime)
   const endTime = useTimeStore((state) => state.endTime)
@@ -100,6 +100,8 @@ export function SpaceTimeMap({
     return () => {
       removeImageryErrorListener()
       viewerRef.current = null
+      // A new viewer starts with its own default camera: fit it again.
+      fittedViewRef.current = ''
       if (!viewer.isDestroyed()) viewer.destroy()
     }
   }, [hasTemporalExtent])
@@ -124,9 +126,17 @@ export function SpaceTimeMap({
       viewer.entities.add(entity),
     )
     entitiesRef.current = entities
-    const visibilityChanged = renderedHiddenRef.current !== hiddenFeatureIds
-    renderedHiddenRef.current = hiddenFeatureIds
-    if (entities.length > 0 && !visibilityChanged) void viewer.zoomTo(entities)
+    const view = [
+      features.map(({ id }) => id).join('\u0000'),
+      temporalExtent.minTime,
+      temporalExtent.maxTime,
+      effectiveTimeAxisScale,
+      timeAxisHeight,
+    ].join('|')
+    if (entities.length > 0 && view !== fittedViewRef.current) {
+      fittedViewRef.current = view
+      void viewer.zoomTo(entities)
+    }
 
     return () => {
       if (!viewer.isDestroyed()) {
@@ -136,7 +146,7 @@ export function SpaceTimeMap({
     }
   }, [
     effectiveTimeAxisScale,
-    hiddenFeatureIds,
+    features,
     selectedFeatureId,
     temporalExtent,
     tickCount,

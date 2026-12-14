@@ -18,7 +18,6 @@ import {
 import { useTimeStore } from '../../store/timeStore'
 import {
   getFeatureTimeRange,
-  movingFeatureEntityIds,
   movingFeatureToEntities,
   timestampToJulianDate,
 } from '../../visualization/cesium/adapters'
@@ -30,6 +29,14 @@ const EMPTY_FEATURES: readonly MovingFeature[] = []
 const EMPTY_HIDDEN_FEATURE_IDS: readonly string[] = []
 const SCENE_MORPH_DURATION_SECONDS = 0.5
 const FOCUS_FLIGHT_DURATION_SECONDS = 1.2
+
+/** What was last drawn for a Feature, to skip unchanged ones. */
+interface RenderedFeature {
+  readonly feature: MovingFeature
+  readonly selected: boolean
+  readonly windowKey: string
+  readonly entityIds: readonly string[]
+}
 
 export type MapMode = '2d' | '3d'
 
@@ -52,7 +59,7 @@ export function CesiumMap({
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
   const featureEntitiesRef = useRef<Map<string, Entity>>(new Map())
-  const renderedSelectionRef = useRef<Map<string, boolean>>(new Map())
+  const renderedFeaturesRef = useRef<Map<string, RenderedFeature>>(new Map())
   const renderedFeatureIdsRef = useRef('')
   const previousMapModeRef = useRef(mapMode)
   // Read every frame by the entities: models only on the 3D map.
@@ -65,7 +72,7 @@ export function CesiumMap({
     const container = containerRef.current
     if (!container) return
     const featureEntities = featureEntitiesRef.current
-    const renderedSelection = renderedSelectionRef.current
+    const renderedFeatures = renderedFeaturesRef.current
 
     const imageryProvider = new OpenStreetMapImageryProvider({
       url: OPEN_STREET_MAP_URL,
@@ -114,7 +121,9 @@ export function CesiumMap({
       resizeObserver.disconnect()
       viewerRef.current = null
       featureEntities.clear()
-      renderedSelection.clear()
+      renderedFeatures.clear()
+      // A new viewer starts with its own default camera: fit it again.
+      renderedFeatureIdsRef.current = ''
       if (!viewer.isDestroyed()) viewer.destroy()
     }
   }, [])
@@ -122,26 +131,30 @@ export function CesiumMap({
   const queryActive = useTimeStore((state) => state.queryActive)
   const datasetGeneration = useFeatureStore((state) => state.datasetGeneration)
   const renderedGenerationRef = useRef(datasetGeneration)
-  const windowStart = useTimeStore((state) => state.startTime)
-  const windowEnd = useTimeStore((state) => state.endTime)
+  // The window only matters while a Time Query is applied: loading data
+  // also moves start/end, which must not rebuild every entity again.
+  const windowStart = useTimeStore((state) =>
+    state.queryActive ? state.startTime : undefined,
+  )
+  const windowEnd = useTimeStore((state) =>
+    state.queryActive ? state.endTime : undefined,
+  )
 
   useEffect(() => {
     const viewer = viewerRef.current
     if (!viewer) return
-    const window = queryActive
-      ? { start: windowStart, end: windowEnd }
-      : undefined
-
-    // A new dataset may reuse Feature IDs with different data: start over
-    // instead of keeping entities cached by ID, and zoom to the new data.
-    if (renderedGenerationRef.current !== datasetGeneration) {
-      renderedGenerationRef.current = datasetGeneration
-      for (const entity of featureEntitiesRef.current.values()) {
-        viewer.entities.remove(entity)
-      }
-      featureEntitiesRef.current.clear()
-      renderedSelectionRef.current = new Map()
-      renderedFeatureIdsRef.current = ''
+    const window =
+      queryActive && windowStart !== undefined && windowEnd !== undefined
+        ? { start: windowStart, end: windowEnd }
+        : undefined
+    const windowKey = window ? `${window.start}/${window.end}` : ''
+    const featureEntities = featureEntitiesRef.current
+    const renderedFeatures = renderedFeaturesRef.current
+    const removeEntity = (id: string) => {
+      const entity = featureEntities.get(id)
+      if (!entity) return
+      viewer.entities.remove(entity)
+      featureEntities.delete(id)
     }
 
     const seenFeatureIds = new Set<string>()
@@ -150,62 +163,102 @@ export function CesiumMap({
       seenFeatureIds.add(feature.id)
       return true
     })
-    const hidden = new Set(hiddenFeatureIds)
-    const desiredEntityIds = new Set<string>()
-    const nextSelection = new Map<string, boolean>()
-    for (const feature of uniqueFeatures) {
-      if (hidden.has(feature.id)) continue
-      const selected = feature.id === selectedFeatureId
-      const selectionChanged =
-        renderedSelectionRef.current.get(feature.id) !== selected
-      const entityIds = movingFeatureEntityIds(feature, { selected, window })
-      entityIds.forEach((id) => desiredEntityIds.add(id))
-      if (selectionChanged) {
-        for (const [id, existing] of featureEntitiesRef.current) {
-          if (!id.startsWith(`${feature.id}--geometry--`)) continue
-          viewer.entities.remove(existing)
-          featureEntitiesRef.current.delete(id)
+
+    viewer.entities.suspendEvents()
+    try {
+      // A new dataset may reuse Feature IDs with different data: start
+      // over instead of keeping entities cached by ID, and zoom to it.
+      if (renderedGenerationRef.current !== datasetGeneration) {
+        renderedGenerationRef.current = datasetGeneration
+        for (const entity of featureEntities.values()) {
+          viewer.entities.remove(entity)
+        }
+        featureEntities.clear()
+        renderedFeatures.clear()
+        renderedFeatureIdsRef.current = ''
+      }
+
+      const hidden = new Set(hiddenFeatureIds)
+      const shownFeatureIds = new Set<string>()
+      for (const feature of uniqueFeatures) {
+        if (hidden.has(feature.id)) continue
+        shownFeatureIds.add(feature.id)
+        const selected = feature.id === selectedFeatureId
+        const rendered = renderedFeatures.get(feature.id)
+        // Unchanged Feature, selection and window: its entities are
+        // current, so skip building them again.
+        if (
+          rendered?.feature === feature &&
+          rendered.selected === selected &&
+          rendered.windowKey === windowKey
+        ) {
+          continue
+        }
+        // Selection and the window change how entities with the same ID
+        // look (e.g. the clipped trajectory), so replace them all. New
+        // data for the same Feature (pagination) only adds entities.
+        const restyled =
+          rendered !== undefined &&
+          (rendered.selected !== selected || rendered.windowKey !== windowKey)
+        if (restyled) rendered.entityIds.forEach(removeEntity)
+        const entityIds: string[] = []
+        for (const entity of movingFeatureToEntities(feature, {
+          selected,
+          getCurrentTime: () => useTimeStore.getState().currentTime,
+          getPlaybackRate: () => useTimeStore.getState().playbackRate,
+          window,
+          showModel: (model) =>
+            mapModeRef.current === '3d' &&
+            useModelDisplayStore.getState().showModels &&
+            isModelReady(model.href),
+          getModelBounds: (model) => modelBounds(model.href),
+        })) {
+          const id = String(entity.id)
+          entityIds.push(id)
+          if (!featureEntities.has(id)) {
+            featureEntities.set(id, viewer.entities.add(entity))
+          }
+        }
+        if (rendered && !restyled) {
+          const kept = new Set(entityIds)
+          for (const id of rendered.entityIds) {
+            if (!kept.has(id)) removeEntity(id)
+          }
+        }
+        renderedFeatures.set(feature.id, {
+          feature,
+          selected,
+          windowKey,
+          entityIds,
+        })
+        for (const segment of feature.temporalGeometry.segments) {
+          if (segment.type === 'MovingPoint' && segment.model) {
+            useModelDisplayStore.getState().checkModel(segment.model.href)
+          }
         }
       }
-      for (const entity of movingFeatureToEntities(feature, {
-        selected,
-        getCurrentTime: () => useTimeStore.getState().currentTime,
-        getPlaybackRate: () => useTimeStore.getState().playbackRate,
-        window,
-        showModel: (model) =>
-          mapModeRef.current === '3d' &&
-          useModelDisplayStore.getState().showModels &&
-          isModelReady(model.href),
-        getModelBounds: (model) => modelBounds(model.href),
-      })) {
-        const id = String(entity.id)
-        if (!featureEntitiesRef.current.has(id)) {
-          featureEntitiesRef.current.set(id, viewer.entities.add(entity))
-        }
+      for (const [featureId, rendered] of renderedFeatures) {
+        if (shownFeatureIds.has(featureId)) continue
+        rendered.entityIds.forEach(removeEntity)
+        renderedFeatures.delete(featureId)
       }
-      nextSelection.set(feature.id, selected)
-      for (const segment of feature.temporalGeometry.segments) {
-        if (segment.type === 'MovingPoint' && segment.model) {
-          useModelDisplayStore.getState().checkModel(segment.model.href)
-        }
-      }
+    } finally {
+      viewer.entities.resumeEvents()
     }
-    for (const [id, entity] of featureEntitiesRef.current) {
-      if (!desiredEntityIds.has(id)) {
-        viewer.entities.remove(entity)
-        featureEntitiesRef.current.delete(id)
-      }
-    }
-    renderedSelectionRef.current = nextSelection
+
     const entities = [...featureEntitiesRef.current.values()]
     const featureIds = uniqueFeatures.map(({ id }) => id).join('\u0000')
     const featureSetChanged = renderedFeatureIdsRef.current !== featureIds
     renderedFeatureIdsRef.current = featureIds
 
     if (uniqueFeatures.length > 0) {
-      const ranges = uniqueFeatures.map(getFeatureTimeRange)
-      const startTime = Math.min(...ranges.map((range) => range.startTime))
-      const endTime = Math.max(...ranges.map((range) => range.endTime))
+      let startTime = Infinity
+      let endTime = -Infinity
+      for (const feature of uniqueFeatures) {
+        const range = getFeatureTimeRange(feature)
+        startTime = Math.min(startTime, range.startTime)
+        endTime = Math.max(endTime, range.endTime)
+      }
       useTimeStore.getState().setRange(startTime, endTime)
       // Zoom for a new set of Features, not when one is shown or hidden.
       if (featureSetChanged && entities.length > 0) void viewer.zoomTo(entities)

@@ -84,6 +84,7 @@ export const movingPointModelGraphics = ({
   const end = segment.samples.at(-1)!.time
   let lastYaw = 0
   let cachedTime: Timestamp | undefined
+  let cachedBounds: Bounds3 | undefined
   let cachedPose: ModelPose | undefined
 
   const travelRotation = (time: Timestamp, anchor: Cartesian3) => {
@@ -106,13 +107,16 @@ export const movingPointModelGraphics = ({
   }
 
   const poseAt = (time: Timestamp): ModelPose | undefined => {
-    if (time === cachedTime) return cachedPose
+    // The bounds arrive after the model file loads; a pose computed before
+    // that must not be reused once they are known (e.g. while paused).
+    const gltf = getBounds()
+    if (time === cachedTime && gltf === cachedBounds) return cachedPose
     const anchor = positionAt(time)
     if (!anchor) return undefined
-    const gltf = getBounds()
     const bounds = gltf ? modelFrameBounds(gltf) : undefined
     const fromData = modelOrientationAtTime(model, segment.interpolation, time)
     cachedTime = time
+    cachedBounds = gltf
     cachedPose = fromData
       ? modelPose({
           anchor,

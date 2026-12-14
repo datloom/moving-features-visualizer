@@ -152,6 +152,20 @@ describe('MovingPoint 3D models', () => {
     ).toBeLessThan(1e-6)
   })
 
+  it('refits a paused model once its bounds arrive', () => {
+    const loaded: { bounds?: typeof BOUNDS } = {}
+    const entities = movingFeatureToEntities(car, {
+      getModelBounds: () => loaded.bounds,
+    })
+    const modelEntity = byId(entities, 'car--geometry--1--model')
+
+    // Before the file loads: scales 4 as written, not yet fitted.
+    expect(modelEntity.model!.scale!.getValue(at(T0))).toBeCloseTo(4)
+    loaded.bounds = BOUNDS
+    // Same time (paused): the pose must not come from the old cache.
+    expect(modelEntity.model!.scale!.getValue(at(T0))).toBeCloseTo(1)
+  })
+
   it('faces the direction of travel when there are no orientations', () => {
     const entities = movingFeatureToEntities(carWith({ model }), {
       getModelBounds: () => BOUNDS,

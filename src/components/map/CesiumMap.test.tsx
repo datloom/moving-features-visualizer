@@ -63,7 +63,12 @@ const {
       camera: { setView },
       clock: { currentTime: 0 },
       destroy,
-      entities: { add, remove },
+      entities: {
+        add,
+        remove,
+        suspendEvents: vi.fn(),
+        resumeEvents: vi.fn(),
+      },
       flyTo,
       isDestroyed,
       resize,
@@ -248,11 +253,7 @@ describe('CesiumMap', () => {
     render(<CesiumMap />)
     expect(resize).not.toHaveBeenCalled()
 
-    act(() =>
-      resizeObserverCallbacks.forEach((callback) =>
-        callback([], {} as ResizeObserver),
-      ),
-    )
+    act(() => resizeObserverCallbacks.forEach((callback) => callback([], {} as ResizeObserver)))
     expect(resize).toHaveBeenCalledTimes(1)
   })
 
@@ -336,6 +337,10 @@ describe('CesiumMap', () => {
       feature,
       expect.objectContaining({ window: { start: 120, end: 180 } }),
     )
+
+    // Same entity IDs, new window: the old (unclipped) entity is replaced.
+    expect(remove).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
+    expect(add).toHaveBeenLastCalledWith({ id: 'vehicle-1--geometry--1' })
 
     movingFeatureToEntity.mockClear()
     act(() => useTimeStore.getState().resetTimeQuery())
@@ -446,6 +451,26 @@ describe('CesiumMap', () => {
     expect(remove).toHaveBeenCalledWith({ id: 'vehicle-1--geometry--1' })
     expect(remove).toHaveBeenCalledWith({ id: 'vehicle-2--geometry--1' })
     expect(zoomTo).not.toHaveBeenCalled()
+  })
+
+  it('does not rebuild unchanged Features or react to the load range', () => {
+    const second = { ...feature, id: 'vehicle-2' }
+    const { rerender } = render(
+      <CesiumMap features={[feature, second]} selectedFeatureId="vehicle-1" />,
+    )
+    // Setting the loaded range moved start/end: no second build.
+    expect(movingFeatureToEntity).toHaveBeenCalledTimes(2)
+
+    movingFeatureToEntity.mockClear()
+    rerender(
+      <CesiumMap
+        features={[feature, second]}
+        hiddenFeatureIds={[]}
+        selectedFeatureId="vehicle-1"
+      />,
+    )
+    act(() => useTimeStore.getState().setCurrentTime(150))
+    expect(movingFeatureToEntity).not.toHaveBeenCalled()
   })
 
   it('does not create duplicate entities for duplicate Feature IDs', () => {

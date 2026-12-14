@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MovingFeature } from '../../mfjson/types'
@@ -11,6 +12,7 @@ const {
   OpenStreetMapImageryProvider,
   removeImageryErrorListener,
   Viewer,
+  zoomTo,
 } = vi.hoisted(() => {
   const add = vi.fn((entity: unknown) => entity)
   const remove = vi.fn()
@@ -137,5 +139,67 @@ describe('SpaceTimeMap', () => {
     unmount()
     expect(removeImageryErrorListener).toHaveBeenCalledOnce()
     expect(destroy).toHaveBeenCalledOnce()
+  })
+
+  it('draws only visible Features on the full time axis', () => {
+    const later: MovingFeature = {
+      ...feature,
+      id: 'two',
+      temporalGeometry: {
+        segments: [
+          {
+            type: 'MovingPoint',
+            interpolation: 'Linear',
+            samples: [
+              { time: 1_500, longitude: 1, latitude: 2 },
+              { time: 3_000, longitude: 2, latitude: 3 },
+            ],
+          },
+        ],
+      },
+    }
+    useFeatureStore.getState().replaceFeatures([feature, later])
+    useTimeStore.getState().setRange(1_000, 3_000)
+    render(<SpaceTimeMap />)
+    zoomTo.mockClear()
+
+    act(() => useFeatureStore.getState().setFeaturesVisible(['two'], false))
+    expect(buildEntities).toHaveBeenLastCalledWith(
+      [feature],
+      { minTime: 1_000, maxTime: 3_000 },
+      expect.anything(),
+    )
+    // Toggling visibility keeps the camera where the user left it.
+    expect(zoomTo).not.toHaveBeenCalled()
+  })
+
+  it('fits the camera of a viewer recreated by Strict Mode', () => {
+    useFeatureStore.getState().replaceFeatures([feature])
+    useTimeStore.getState().setRange(1_000, 3_000)
+    render(
+      <StrictMode>
+        <SpaceTimeMap />
+      </StrictMode>,
+    )
+    const lastViewer = Math.max(...Viewer.mock.invocationCallOrder)
+    const lastZoom = Math.max(...zoomTo.mock.invocationCallOrder)
+    expect(lastZoom).toBeGreaterThan(lastViewer)
+  })
+
+  it('keeps the camera when a Feature is selected', () => {
+    const second: MovingFeature = { ...feature, id: 'two' }
+    useFeatureStore.getState().replaceFeatures([feature, second])
+    useTimeStore.getState().setRange(1_000, 3_000)
+    render(<SpaceTimeMap />)
+    expect(zoomTo).toHaveBeenCalled()
+    zoomTo.mockClear()
+
+    act(() => useFeatureStore.getState().selectFeature('two'))
+    expect(buildEntities).toHaveBeenLastCalledWith(
+      [feature, second],
+      expect.anything(),
+      expect.objectContaining({ selectedFeatureId: 'two' }),
+    )
+    expect(zoomTo).not.toHaveBeenCalled()
   })
 })
