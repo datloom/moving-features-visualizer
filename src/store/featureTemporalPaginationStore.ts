@@ -136,7 +136,7 @@ const normalizePage = (
         .join(' '),
     )
   }
-  const normalized = normalizeMovingFeature(assembled)
+  const normalized = normalizeMovingFeature(assembled, { validated: true })
   if (!normalized.success) {
     throw new Error(
       normalized.issues

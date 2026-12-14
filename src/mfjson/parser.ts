@@ -11,10 +11,16 @@ import type {
 } from './types'
 import { validateMfJson, type ValidationIssue } from './validator'
 
-const positionSchema = z.union([
-  z.tuple([z.number(), z.number()]),
-  z.tuple([z.number(), z.number(), z.number()]),
-])
+type Coordinate = [number, number] | [number, number, number]
+
+// One check per coordinate instead of a union of tuples: for 3D data the
+// union first tried (and failed) the 2D tuple on every position.
+const positionSchema = z.custom<Coordinate>(
+  (value) =>
+    Array.isArray(value) &&
+    (value.length === 2 || value.length === 3) &&
+    value.every((part) => typeof part === 'number' && Number.isFinite(part)),
+)
 
 const geometryInterpolationSchema = z.preprocess(
   normalizeGeometryInterpolation,
@@ -79,12 +85,24 @@ const schemaIssue = (
   actual,
 })
 
+export interface ParseOptions {
+  /**
+   * The caller already ran `validateMfJson` on this exact input and it
+   * passed. Validation walks every sample, so skipping a second run
+   * matters for large data.
+   */
+  readonly validated?: boolean
+}
+
 export const parseTemporalGeometryTrack = (
   input: unknown,
+  options: ParseOptions = {},
 ): TemporalGeometryTrackParseResult => {
-  const validation = validateMfJson(input)
-  if (!validation.valid) {
-    return { success: false, issues: validation.issues }
+  if (!options.validated) {
+    const validation = validateMfJson(input)
+    if (!validation.valid) {
+      return { success: false, issues: validation.issues }
+    }
   }
 
   const parsedFeature = movingPointFeatureSchema.safeParse(input)

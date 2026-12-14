@@ -52,6 +52,47 @@ const mocks = (api: MovingFeaturesApiClient) =>
   }
 
 describe('MovingFeaturesApiAssembler', () => {
+  it('requests temporal geometry and temporal properties together', async () => {
+    let resolveGeometry: (value: unknown) => void = () => undefined
+    const api = client({
+      getTemporalGeometry: vi.fn(
+        () =>
+          new Promise<never>((resolve) => {
+            resolveGeometry = resolve as (value: unknown) => void
+          }),
+      ),
+    })
+    const loading = new MovingFeaturesApiAssembler(api).loadCollection(
+      'routes',
+      { limit: 100 },
+    )
+    await vi.waitFor(() =>
+      expect(mocks(api).getTemporalGeometry).toHaveBeenCalled(),
+    )
+    // The geometry has not answered yet, and properties are already asked.
+    expect(mocks(api).getTemporalProperties).toHaveBeenCalledOnce()
+    resolveGeometry({
+      type: 'TemporalGeometrySequence',
+      geometrySequence: [segment()],
+    })
+    expect((await loading).features).toHaveLength(1)
+  })
+
+  it('reports no stray error when geometry fails while properties fail too', async () => {
+    const api = client({
+      getTemporalGeometry: vi.fn().mockRejectedValue(new Error('down')),
+      getTemporalProperties: vi.fn().mockRejectedValue(new Error('down too')),
+    })
+    const result = await new MovingFeaturesApiAssembler(api).loadCollection(
+      'routes',
+      { limit: 100 },
+    )
+    expect(result.features).toHaveLength(0)
+    expect(result.failures).toEqual([
+      expect.objectContaining({ featureId: 'one', stage: 'temporal-geometry' }),
+    ])
+  })
+
   it('assembles metadata, every geometry segment, empty properties, and pagination', async () => {
     const api = client({
       getTemporalGeometry: vi.fn().mockResolvedValue({

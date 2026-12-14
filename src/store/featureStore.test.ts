@@ -58,6 +58,45 @@ describe('useFeatureStore', () => {
     expect(useFeatureStore.getState().focusRevision).toBe(3)
   })
 
+  it('hides and shows Features on the map', () => {
+    const store = () => useFeatureStore.getState()
+    store().replaceFeatures([feature('one'), feature('two'), feature('three')])
+    expect(store().hiddenFeatureIds).toEqual([])
+
+    store().setFeaturesVisible(['one', 'three'], false)
+    expect(store().hiddenFeatureIds).toEqual(['one', 'three'])
+    store().setFeaturesVisible(['three'], false)
+    expect(store().hiddenFeatureIds).toEqual(['one', 'three'])
+    store().setFeaturesVisible(['one', 'unknown'], true)
+    expect(store().hiddenFeatureIds).toEqual(['three'])
+
+    // Appending keeps visibility; a new dataset shows everything again.
+    store().appendFeatures([feature('four')])
+    expect(store().hiddenFeatureIds).toEqual(['three'])
+    store().replaceFeatures([feature('three')])
+    expect(store().hiddenFeatureIds).toEqual([])
+  })
+
+  it('shows a hidden Feature when the map is asked to move to it', () => {
+    const store = () => useFeatureStore.getState()
+    store().replaceFeatures([feature('one'), feature('two')])
+    store().setFeaturesVisible(['one', 'two'], false)
+
+    store().focusFeature('two')
+    expect(store().hiddenFeatureIds).toEqual(['one'])
+    store().selectFeature('one')
+    expect(store().hiddenFeatureIds).toEqual(['one'])
+    store().requestFeatureFocus()
+    expect(store().hiddenFeatureIds).toEqual([])
+  })
+
+  it('restores parked visibility for known Features only', () => {
+    useFeatureStore
+      .getState()
+      .restoreFeatures([feature('one'), feature('two')], 'two', ['one', 'gone'])
+    expect(useFeatureStore.getState().hiddenFeatureIds).toEqual(['one'])
+  })
+
   it('replaces features and selects the first replacement', () => {
     useFeatureStore.getState().replaceFeatures([feature('one'), feature('two')])
     useFeatureStore.getState().selectFeature('two')
@@ -73,7 +112,29 @@ describe('useFeatureStore', () => {
     useFeatureStore.getState().replaceFeatures([feature('one')])
     useFeatureStore.getState().replaceFeatures([])
 
-    expect(useFeatureStore.getState()).toMatchObject(initialFeatureState)
+    expect(useFeatureStore.getState()).toMatchObject({
+      features: [],
+      selectedFeatureId: undefined,
+    })
+  })
+
+  it('counts dataset replacements and restores a parked selection', () => {
+    const before = useFeatureStore.getState().datasetGeneration
+    useFeatureStore.getState().replaceFeatures([feature('one'), feature('two')])
+    expect(useFeatureStore.getState().datasetGeneration).toBe(before + 1)
+
+    useFeatureStore
+      .getState()
+      .restoreFeatures([feature('a'), feature('b')], 'b')
+    expect(useFeatureStore.getState()).toMatchObject({
+      features: [expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'b' })],
+      selectedFeatureId: 'b',
+      datasetGeneration: before + 2,
+    })
+
+    // An unknown selection falls back to the first feature.
+    useFeatureStore.getState().restoreFeatures([feature('a')], 'gone')
+    expect(useFeatureStore.getState().selectedFeatureId).toBe('a')
   })
 
   it('appends unique Features and preserves selection and existing duplicates', () => {
@@ -114,6 +175,19 @@ describe('useFeatureStore', () => {
     expect(useFeatureStore.getState().features[0]?.temporalProperties).toEqual([
       property,
     ])
+  })
+
+  it('keeps the same state when appended data is already loaded', () => {
+    const original = feature('one')
+    const geometry = original.temporalGeometry.segments[0]!
+    useFeatureStore.getState().replaceFeatures([original])
+    const before = useFeatureStore.getState()
+
+    useFeatureStore.getState().appendTemporalData('one', [geometry], [])
+    useFeatureStore.getState().appendTemporalData('missing', [geometry], [])
+
+    expect(useFeatureStore.getState()).toBe(before)
+    expect(useFeatureStore.getState().features[0]).toBe(original)
   })
 
   it('adds all All-mode derived segments for one metric', () => {

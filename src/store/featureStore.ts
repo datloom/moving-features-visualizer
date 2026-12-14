@@ -93,23 +93,44 @@ const withoutHidden = (
     ? state.hiddenFeatureIds.filter((id) => id !== featureId)
     : state.hiddenFeatureIds
 
-const geometryFingerprint = (segment: TemporalGeometry): string =>
-  JSON.stringify([
-    segment.id,
-    segment.type,
-    segment.interpolation,
-    segment.samples,
-  ])
+// Segments and properties are never mutated, so each one is serialized at
+// most once. Without this, every page appended by pagination re-serialized
+// all the samples already loaded.
+const memoizedFingerprint = <Value extends object>(
+  compute: (value: Value) => string,
+): ((value: Value) => string) => {
+  const cache = new WeakMap<Value, string>()
+  return (value) => {
+    let key = cache.get(value)
+    if (key === undefined) {
+      key = compute(value)
+      cache.set(value, key)
+    }
+    return key
+  }
+}
 
-const propertyFingerprint = (property: TemporalProperty): string =>
-  JSON.stringify([
-    property.type,
-    property.name,
-    property.interpolation,
-    property.form,
-    property.type === 'Measure' ? property.unit : undefined,
-    property.samples,
-  ])
+const geometryFingerprint = memoizedFingerprint(
+  (segment: TemporalGeometry): string =>
+    JSON.stringify([
+      segment.id,
+      segment.type,
+      segment.interpolation,
+      segment.samples,
+    ]),
+)
+
+const propertyFingerprint = memoizedFingerprint(
+  (property: TemporalProperty): string =>
+    JSON.stringify([
+      property.type,
+      property.name,
+      property.interpolation,
+      property.form,
+      property.type === 'Measure' ? property.unit : undefined,
+      property.samples,
+    ]),
+)
 
 const uniqueAdditions = <Value>(
   existingKeys: Set<string>,
@@ -155,9 +176,9 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
         : { ...state, features: [...state.features, ...additions] }
     }),
   appendTemporalData: (featureId, geometry, properties) =>
-    set((state) => ({
-      ...state,
-      features: state.features.map((feature) => {
+    set((state) => {
+      let changed = false
+      const features = state.features.map((feature) => {
         if (feature.id !== featureId) return feature
         const geometryKeys = new Set(
           feature.temporalGeometry.segments.map(geometryFingerprint),
@@ -177,6 +198,7 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
         )
         if (newGeometry.length === 0 && newProperties.length === 0)
           return feature
+        changed = true
         return {
           ...feature,
           temporalGeometry: {
@@ -184,8 +206,10 @@ export const useFeatureStore = create<FeatureStore>((set) => ({
           },
           temporalProperties: [...feature.temporalProperties, ...newProperties],
         }
-      }),
-    })),
+      })
+      // Nothing new: keep the same state so subscribers do not re-render.
+      return changed ? { ...state, features } : state
+    }),
   setDerivedMeasureSegments: (featureId, metric, segments) =>
     set((state) => ({
       ...state,

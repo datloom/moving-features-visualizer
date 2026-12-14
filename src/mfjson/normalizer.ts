@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { normalizeImageSource } from './imageSource'
-import { parseTemporalGeometryTrack } from './parser'
+import { parseTemporalGeometryTrack, type ParseOptions } from './parser'
 import { normalizeTemporalPropertyType } from './temporalPropertyType'
 import type {
   MovingFeature,
@@ -93,10 +93,13 @@ const canonicalizeDefinitionType = (rawDefinition: unknown): unknown => {
 
 export const normalizeTemporalProperties = (
   input: unknown,
+  options: ParseOptions = {},
 ): TemporalPropertiesNormalizationResult => {
-  const validation = validateMfJson(input)
-  if (!validation.valid) {
-    return { success: false, issues: validation.issues }
+  if (!options.validated) {
+    const validation = validateMfJson(input)
+    if (!validation.valid) {
+      return { success: false, issues: validation.issues }
+    }
   }
 
   const parsedFeature = featurePropertiesSchema.safeParse(input)
@@ -173,11 +176,22 @@ export const normalizeTemporalProperties = (
 
 export const normalizeMovingFeature = (
   input: unknown,
+  options: ParseOptions = {},
 ): MovingFeatureNormalizationResult => {
-  const geometry = parseTemporalGeometryTrack(input)
+  // Validate once here rather than in both the geometry and the property
+  // steps below.
+  if (!options.validated) {
+    const validation = validateMfJson(input)
+    if (!validation.valid) {
+      return { success: false, issues: validation.issues }
+    }
+  }
+  const geometry = parseTemporalGeometryTrack(input, { validated: true })
   if (!geometry.success) return geometry
 
-  const temporalProperties = normalizeTemporalProperties(input)
+  const temporalProperties = normalizeTemporalProperties(input, {
+    validated: true,
+  })
   if (!temporalProperties.success) return temporalProperties
 
   const feature = z

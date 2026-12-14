@@ -180,6 +180,18 @@ export class MovingFeaturesApiAssembler {
     }
 
     const datetime = effectiveDatetime(metadata.time, collectionDatetime)
+    // Both child resources need only `datetime`: request them together
+    // instead of one after the other. A properties failure is handled
+    // below, after the geometry checks.
+    const propertiesRequest = this.client
+      .getTemporalProperties(collectionId, metadata.id, {
+        datetime,
+        limit: this.childResourceLimit,
+      })
+      .then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      )
     let temporalGeometry: Awaited<
       ReturnType<MovingFeaturesApiClient['getTemporalGeometry']>
     >
@@ -231,14 +243,9 @@ export class MovingFeaturesApiAssembler {
       | undefined
     let propertiesError: string | undefined
     try {
-      const response = await this.client.getTemporalProperties(
-        collectionId,
-        metadata.id,
-        {
-          datetime,
-          limit: this.childResourceLimit,
-        },
-      )
+      const result = await propertiesRequest
+      if ('error' in result) throw result.error
+      const { response } = result
       if (!isRecord(response) || !Array.isArray(response.temporalProperties)) {
         throw new MovingFeaturesApiError(
           'invalid-response',

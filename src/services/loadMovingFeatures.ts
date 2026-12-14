@@ -110,7 +110,8 @@ export const loadMovingFeatures = async (
 
   const features: MovingFeature[] = []
   for (const input of inputs) {
-    const result = normalizeMovingFeature(input)
+    // Every input passed validateMfJson above.
+    const result = normalizeMovingFeature(input, { validated: true })
     if (!result.success) {
       return {
         success: false,
