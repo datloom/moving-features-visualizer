@@ -15,7 +15,9 @@ import {
   buildTextCurrentTimeMarkerOption,
   resolveTextValue,
 } from '../../visualization/chart/textChartAdapter'
+import { PROPERTY_COMPARISON_GRID } from '../../visualization/chart/propertyComparisonLayout'
 import { PropertyChartHeader } from './PropertyChartHeader'
+import { TimeRangeDragSurface } from './TimeRangeDragSurface'
 
 registerEChartsModules([
   LineChart,
@@ -110,12 +112,17 @@ export function TextPropertyChart({
           </output>
         }
       />
-      <div
-        aria-label={`${propertyName} categorical timeline`}
-        className="measure-chart-canvas"
-        ref={containerRef}
-        role="img"
-      />
+      <TimeRangeDragSurface
+        className="measure-chart-drag-surface"
+        insets={PROPERTY_COMPARISON_GRID}
+      >
+        <div
+          aria-label={`${propertyName} categorical timeline`}
+          className="measure-chart-canvas"
+          ref={containerRef}
+          role="img"
+        />
+      </TimeRangeDragSurface>
     </section>
   )
 }

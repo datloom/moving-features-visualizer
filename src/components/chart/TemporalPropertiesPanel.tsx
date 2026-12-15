@@ -305,7 +305,10 @@ export function TemporalPropertiesPanel({
       <header className="temporal-panel-heading">
         <div>
           <h2>Temporal Properties</h2>
-          <span>Measure, Text, and Image comparison</span>
+          <span>
+            Measure, Text, and Image comparison · drag a graph to query its time
+            range, double-click to clear
+          </span>
         </div>
         <div className="temporal-panel-heading-actions">
           <span>{features.length} features</span>

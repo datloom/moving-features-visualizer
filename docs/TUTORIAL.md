@@ -169,6 +169,12 @@ A Time Query restricts the map, the playback and the charts to a time window.
 > **Checkpoint**: after the reset the timeline runs from 09:00:00 to
 > 09:10:00 again.
 
+You can also set a Time Query from a graph in **Temporal Properties**: press on
+a Measure, Text or Image graph and drag left or right. The dragged range is
+shaded with its start and end times, and releasing the mouse applies it as a
+Time Query (press Escape while dragging to cancel). Double-click a graph to
+clear the Time Query.
+
 ## Part 5: 3D map, 2D map and the space-time cube
 
 1. Click **2D** in the map toolbar. The globe becomes a flat map. Click

@@ -146,7 +146,6 @@ export const buildTextChartOption = (
     axisLine: { lineStyle: { color: '#44515a' } },
     splitLine: { lineStyle: { color: '#263139' } },
   },
-  dataZoom: [{ type: 'inside', filterMode: 'none' }],
   series: properties.map((property, index) =>
     buildSeries(property, featureId, index, currentTime),
   ),

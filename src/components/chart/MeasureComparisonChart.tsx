@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { LineChart, ScatterChart } from 'echarts/charts'
 import {
-  DataZoomComponent,
   GridComponent,
   LegendComponent,
   MarkLineComponent,
@@ -17,12 +16,13 @@ import {
   buildMeasureComparisonChartOption,
 } from '../../visualization/chart/measureComparisonChartAdapter'
 import { resolveMeasureValue } from '../../visualization/chart/measureChartAdapter'
+import { PROPERTY_COMPARISON_GRID } from '../../visualization/chart/propertyComparisonLayout'
 import { PropertyChartHeader } from './PropertyChartHeader'
+import { TimeRangeDragSurface } from './TimeRangeDragSurface'
 
 registerEChartsModules([
   LineChart,
   ScatterChart,
-  DataZoomComponent,
   GridComponent,
   LegendComponent,
   MarkLineComponent,
@@ -160,7 +160,13 @@ export function MeasureComparisonChart({
           </div>
         }
       />
-      <div className="comparison-chart-canvas" ref={containerRef} role="img" />
+      <TimeRangeDragSurface insets={PROPERTY_COMPARISON_GRID}>
+        <div
+          className="comparison-chart-canvas"
+          ref={containerRef}
+          role="img"
+        />
+      </TimeRangeDragSurface>
     </section>
   )
 }

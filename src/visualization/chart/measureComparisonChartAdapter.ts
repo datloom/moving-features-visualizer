@@ -127,7 +127,6 @@ export const buildMeasureComparisonChartOption = (
     axisLabel: { color: '#91a0ab' },
     splitLine: { lineStyle: { color: '#263139' } },
   },
-  dataZoom: [{ type: 'inside', filterMode: 'none' }],
   series: series.flatMap((item, index) =>
     buildSeries(item, index, currentTime),
   ),

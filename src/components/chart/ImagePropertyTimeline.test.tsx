@@ -7,7 +7,10 @@ import {
   useImageViewerStore,
 } from '../../store/imageViewerStore'
 import { initialTimeState, useTimeStore } from '../../store/timeStore'
-import { ImagePropertyTimeline } from './ImagePropertyTimeline'
+import {
+  IMAGE_THUMBNAILS_ENABLED,
+  ImagePropertyTimeline,
+} from './ImagePropertyTimeline'
 
 const t0 = 1_000
 const t1 = 2_000
@@ -63,11 +66,14 @@ const reportContainerWidth = (container: Element, width: number) => {
   })
 }
 
+// The thumbnail tests below cover the strip with thumbnails switched on;
+// the default (thumbnails off) has its own describe block at the end.
 const renderTimeline = (
   props: Partial<{
     featureId: string
     propertyName: string
     properties: readonly ImageTemporalProperty[]
+    thumbnails: boolean
   }> = {},
 ) => {
   const view = render(
@@ -75,6 +81,7 @@ const renderTimeline = (
       featureId={props.featureId ?? 'feature-1'}
       propertyName={props.propertyName ?? 'camera'}
       properties={props.properties ?? [camera]}
+      thumbnails={props.thumbnails ?? true}
     />,
   )
   const track = screen.getByLabelText(
@@ -104,14 +111,12 @@ describe('ImagePropertyTimeline', () => {
     expect(
       screen.queryByRole('button', { name: /^View larger image:/ }),
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: viewImageName }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: viewImageName })).toBeInTheDocument()
     // Every source sample remains represented (as a tick) regardless of
     // thumbnail-preview thinning.
-    expect(
-      screen.getAllByRole('button', { name: /^Jump to camera at/ }),
-    ).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: /^Jump to camera at/ })).toHaveLength(
+      3,
+    )
   })
 
   it('enables View Image with an accessible label naming the current sample', () => {
@@ -182,6 +187,31 @@ describe('ImagePropertyTimeline', () => {
 
     expect(useTimeStore.getState().currentTime).toBe(t2)
     expect(useTimeStore.getState().queryActive).toBe(false)
+  })
+
+  it('applies a Time Query when dragged across the track, without jumping to a tick', () => {
+    useTimeStore.getState().setCurrentTime(t0)
+    const { track } = renderTimeline()
+    vi.spyOn(track.parentElement!, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 58 }),
+    )
+    // Starting on the last sample's tick: 800 px across 2 s of data.
+    const tick = screen.getByRole('button', {
+      name: tickName('1970-01-01 00:00:03 UTC'),
+    })
+    const pointer = { pointerId: 1, isPrimary: true, button: 0, clientY: 50 }
+    fireEvent.pointerDown(tick, { ...pointer, clientX: 800 })
+    fireEvent.pointerMove(tick, { ...pointer, clientX: 600 })
+    fireEvent.pointerUp(tick, { ...pointer, clientX: 600 })
+    fireEvent.click(tick)
+
+    expect(useTimeStore.getState()).toMatchObject({
+      queryActive: true,
+      startTime: 2_500,
+      endTime: 3_000,
+      // Clamped into the window, not moved to the tick's 3 s.
+      currentTime: 2_500,
+    })
   })
 
   it('clicking a preview thumbnail also updates TimeStore.currentTime', () => {
@@ -402,9 +432,8 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
           ' UTC',
       ),
     })
-    const trackWidth = (
-      track.querySelector('.image-thumbnail-rail') as HTMLElement
-    ).getBoundingClientRect().width
+    const trackWidth = (track.querySelector('.image-thumbnail-rail') as HTMLElement)
+      .getBoundingClientRect().width
 
     expect(parseFloat(first.style.left)).toBeCloseTo(0, 0)
     expect(parseFloat(last.style.left)).toBeCloseTo(trackWidth || 800, 0)
@@ -473,8 +502,7 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
   it('the current-time cursor keeps moving even while the preview-thumbnail population stays fixed', () => {
     const { track } = renderTimeline({ properties: [bigCamera] })
 
-    const cursor = () =>
-      track.querySelector('.image-current-cursor') as HTMLElement
+    const cursor = () => track.querySelector('.image-current-cursor') as HTMLElement
     act(() => useTimeStore.getState().setCurrentTime(t0))
     const firstLeft = cursor().style.left
 
@@ -497,14 +525,82 @@ describe('ImagePropertyTimeline temporal-width and density handling at scale', (
     fireEvent.click(
       screen.getByRole('button', {
         name: tickName(
-          new Date(targetSample.time)
-            .toISOString()
-            .slice(0, 19)
-            .replace('T', ' ') + ' UTC',
+          new Date(targetSample.time).toISOString().slice(0, 19).replace('T', ' ') +
+            ' UTC',
         ),
       }),
     )
 
     expect(useTimeStore.getState().currentTime).toBe(targetSample.time)
+  })
+})
+
+describe('ImagePropertyTimeline with thumbnails switched off (the default)', () => {
+  beforeEach(() => {
+    useTimeStore.setState(initialTimeState)
+    useTimeStore.getState().setRange(t0, t2)
+    useImageViewerStore.setState(initialImageViewerState)
+    stubResizeObserver()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const renderDefault = () => {
+    const view = render(
+      <ImagePropertyTimeline
+        featureId="feature-1"
+        propertyName="camera"
+        properties={[camera]}
+      />,
+    )
+    reportContainerWidth(
+      screen.getByLabelText('camera thumbnail timeline'),
+      800,
+    )
+    return view
+  }
+
+  it('is switched off by default', () => {
+    expect(IMAGE_THUMBNAILS_ENABLED).toBe(false)
+  })
+
+  it('loads no images in the panel', () => {
+    useTimeStore.getState().setCurrentTime(t0)
+    const { container } = renderDefault()
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /^Preview camera near/ }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Thumbnails are turned off/)).toBeInTheDocument()
+  })
+
+  it('keeps every sample tick and the current-time cursor', () => {
+    useTimeStore.getState().setCurrentTime(t0)
+    const { container } = renderDefault()
+
+    expect(
+      screen.getAllByRole('button', { name: /^Jump to camera at/ }),
+    ).toHaveLength(3)
+    fireEvent.click(
+      screen.getByRole('button', { name: tickName('1970-01-01 00:00:02 UTC') }),
+    )
+    expect(useTimeStore.getState().currentTime).toBe(t1)
+    expect(container.querySelector('.image-current-cursor')).not.toBeNull()
+  })
+
+  it('still opens the image viewer from View Image', () => {
+    useTimeStore.getState().setCurrentTime(t0)
+    renderDefault()
+
+    fireEvent.click(screen.getByRole('button', { name: viewImageName }))
+
+    expect(useImageViewerStore.getState()).toMatchObject({
+      propertyName: 'camera',
+      properties: [camera],
+    })
   })
 })

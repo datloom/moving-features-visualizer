@@ -25,6 +25,7 @@ import {
 } from '../../visualization/chart/imageTimelineWindow'
 import { Icon } from '../ui/Icon'
 import { PropertyChartHeader } from './PropertyChartHeader'
+import { TimeRangeDragSurface } from './TimeRangeDragSurface'
 
 /**
  * Thumbnails in the Temporal Properties panel load one image per pixel slot,
@@ -345,12 +346,14 @@ export function ImagePropertyTimeline({
       />
       <div className="image-timeline-body">
         <div className="image-thumbnail-section">
-          <ImageThumbnailStrip
-            domain={domain}
-            propertyName={propertyName}
-            samples={visibleSamples}
-            thumbnails={thumbnails}
-          />
+          <TimeRangeDragSurface>
+            <ImageThumbnailStrip
+              domain={domain}
+              propertyName={propertyName}
+              samples={visibleSamples}
+              thumbnails={thumbnails}
+            />
+          </TimeRangeDragSurface>
         </div>
       </div>
     </section>

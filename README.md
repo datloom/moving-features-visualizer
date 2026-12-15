@@ -29,7 +29,8 @@ New to STINUUM? Follow the hands-on tutorial in
 - **Space-Time view**: a space-time cube with time on the vertical axis and an
   adjustable time axis scale.
 - **Timeline**: play, pause, jump, playback speed from 0.5x to 10000x, and a
-  Time Query to restrict the time window.
+  Time Query to restrict the time window. Dragging across a Temporal
+  Properties graph sets a Time Query too; double-clicking a graph clears it.
 - **Temporal Properties**: Measure charts, Text (categorical) timelines and
   Image timelines; compare one property across features or several
   properties of one feature.
